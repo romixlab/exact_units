@@ -111,6 +111,7 @@ nav = [
             { "Advanced" = [
                     "units/declare.md",
                     "units/names.md",
+                    "units/format.md",
                 ]
             },
         ]

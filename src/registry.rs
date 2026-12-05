@@ -167,6 +167,103 @@ impl<'a> ParsedUnit<'a> {
     }
 }
 
+impl<'a> ParsedUnit<'a> {
+    /// The same unit without the prefixes of its factors, and the factor they make: `km/ms` is `m/s` and 10⁶. A
+    /// factor with a prefix has no node as a [Tree](crate::tree::Tree); multiply a value by the factor to write it in the unit without
+    /// them, where [Format](crate::format::Format) picks a prefix again. `None` past what a [Magnitude] holds.
+    ///
+    /// ```
+    /// # #[cfg(all(feature = "mechanical", feature = "time"))] {
+    /// use exact_units::format::Format;
+    /// use exact_units::{Registry, units};
+    ///
+    /// let tables = [units::ALL];
+    /// let read = Registry::new(&tables).parse_unit("km/ms", None).unwrap();
+    /// let (unit, k) = read.unprefixed().unwrap();
+    /// assert_eq!(Format::new().value(k.apply_f64(0.002).unwrap(), &unit).to_string(), "2 km/s");
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn unprefixed(&self) -> Option<(ParsedUnit<'a>, Magnitude)> {
+        let mut out = *self;
+        let mut k = Magnitude::ONE;
+        for slot in out.factors.iter_mut().flatten() {
+            let p = slot.reading.prefix.magnitude()?;
+            k = k.checked_mul(p.checked_powi(slot.exp).ok()?).ok()?;
+            slot.reading.prefix = Prefix::Unit;
+        }
+        Some((out, k))
+    }
+
+    /// A unit of the factors `keep` lets through, in their order, each exponent times `sign`.
+    fn part(&self, keep: impl Fn(&Factor<'a>) -> bool, sign: i8) -> Option<ParsedUnit<'a>> {
+        let mut out = ParsedUnit::of(self.factors().filter(|f| keep(f)));
+        for f in out.factors.iter_mut().flatten() {
+            f.exp = f.exp.checked_mul(sign)?;
+        }
+        Some(out)
+    }
+
+    /// A unit of `factors`, the first [MAX_FACTORS] of them.
+    fn of(factors: impl Iterator<Item = Factor<'a>>) -> ParsedUnit<'a> {
+        let mut out = ParsedUnit {
+            factors: [None; MAX_FACTORS],
+        };
+        for (slot, f) in out.factors.iter_mut().zip(factors) {
+            *slot = Some(f);
+        }
+        out
+    }
+}
+
+/// A unit read from text as a unit tree, written ([tree::write_unit](crate::tree::write_unit),
+/// [Format](crate::format::Format)) and compared like a unit known from its type: the factors above the line times
+/// each other, over those below it, each to its power. A factor read with a prefix (`km`) has no node, as a unit tree
+/// has no prefixed leaf: [unprefixed](ParsedUnit::unprefixed) takes the prefixes out first.
+impl<'a> crate::tree::Tree<'a> for ParsedUnit<'a> {
+    fn node(&self) -> Option<crate::tree::Node<'a, Self>> {
+        use crate::tree::Node;
+        let mut it = self.factors();
+        let (first, second) = (it.next()?, it.next());
+        if second.is_none() {
+            if first.exp != 1 {
+                let one = self.part(|_| true, 1).map(|mut u| {
+                    if let Some(Some(f)) = u.factors.first_mut() {
+                        f.exp = 1;
+                    }
+                    u
+                })?;
+                return Some(Node::Pow(one, first.exp));
+            }
+            if first.reading.prefix != Prefix::Unit {
+                return None;
+            }
+            let def = first.reading.def;
+            return Some(Node::Named {
+                crate_name: Some(def.id.crate_name),
+                name: def.id.name,
+                symbol: def.names.symbol,
+                names: Some(def.names),
+                dim: Some(def.dim),
+                scale: Some(def.scale),
+            });
+        }
+        let up = self.factors().any(|f| f.exp > 0);
+        let down = self.factors().any(|f| f.exp < 0);
+        if up && down {
+            return Some(Node::Div(
+                self.part(|f| f.exp > 0, 1)?,
+                self.part(|f| f.exp < 0, -1)?,
+            ));
+        }
+        // the first factor times the rest
+        Some(Node::Mul(
+            ParsedUnit::of(self.factors().take(1)),
+            ParsedUnit::of(self.factors().skip(1)),
+        ))
+    }
+}
+
 impl fmt::Display for ParsedUnit<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let alone = self.factors().count() == 1;

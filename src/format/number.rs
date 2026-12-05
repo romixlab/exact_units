@@ -2,9 +2,10 @@
 //! the formatter's precision rounded to the nearest (a tie to even, as Rust's float formatting does), and its width,
 //! fill, alignment, `+` and `0` flags around the whole field.
 
+use super::{FIGURE_SPACE, Minus, Pad};
 use crate::Magnitude;
 use crate::fixed::storage::{Repr, Storage};
-use core::fmt;
+use core::fmt::{self, Write as _};
 
 /// A number to write in decimal: `m / d` exactly, or a float.
 #[derive(Copy, Clone)]
@@ -166,9 +167,7 @@ fn ends(mut d: u128) -> bool {
     d == 1
 }
 
-/// Writes `body` after the sign (`-` when `neg`, `+` for the `+` flag) as one field: the formatter's width filled
-/// around both by its fill and alignment (right by default, as numbers are), or with the `0` flag zeros between the
-/// sign and the body. `body` gets a formatter of its own, without the outer one's flags.
+/// Writes `body` after the sign (`-` when `neg`, `+` for the `+` flag) as one field: [pad_sign].
 pub(crate) fn pad(
     f: &mut fmt::Formatter<'_>,
     neg: bool,
@@ -179,12 +178,23 @@ pub(crate) fn pad(
         (false, true) => "+",
         (false, false) => "",
     };
+    pad_sign(f, sign, body)
+}
+
+/// Writes `body` after `sign` as one field: the formatter's width filled around both by its fill and alignment
+/// (right by default, as numbers are), or with the `0` flag zeros between the sign and the body. `body` gets a
+/// formatter of its own, without the outer one's flags.
+pub(crate) fn pad_sign(
+    f: &mut fmt::Formatter<'_>,
+    sign: &str,
+    body: impl Fn(&mut fmt::Formatter<'_>) -> fmt::Result,
+) -> fmt::Result {
     let body = Body(body);
     let Some(width) = f.width() else {
         f.write_str(sign)?;
         return write!(f, "{body}");
     };
-    let mut count = Count(sign.len());
+    let mut count = Count(sign.chars().count());
     fmt::write(&mut count, format_args!("{body}"))?;
     let Some(fill) = width.checked_sub(count.0).filter(|&n| n > 0) else {
         f.write_str(sign)?;
@@ -213,6 +223,81 @@ pub(crate) fn pad(
         write!(f, "{c}")?;
     }
     Ok(())
+}
+
+/// How [write_signed] writes a number's sign and its integer digits.
+pub(crate) struct Style {
+    /// The minus of a negative number.
+    pub(crate) minus: Minus,
+    /// Integer digits and their padding, for a fixed width.
+    pub(crate) width: Option<(u8, Pad)>,
+    /// No sign where every digit is zero: `-0.0001` to two decimals is `0.00`.
+    pub(crate) unsigned_zero: bool,
+}
+
+/// A number with its sign, then its unit, as one field ([pad_sign]): `digits` are its digits without the sign, the
+/// sign `style`'s minus where `neg`, `+` for the `+` flag. At a fixed width a slot for the sign and the integer digits
+/// the width asks for come first, padded with figure spaces before the slot or zeros after it.
+pub(crate) fn write_signed(
+    f: &mut fmt::Formatter<'_>,
+    neg: bool,
+    style: &Style,
+    digits: &impl fmt::Display,
+    unit: &impl fmt::Display,
+) -> fmt::Result {
+    let mut scan = Scan {
+        ints: 0,
+        in_ints: true,
+        nonzero: false,
+    };
+    fmt::write(&mut scan, format_args!("{digits}"))?;
+    let neg = neg && (scan.nonzero || !style.unsigned_zero);
+    let sign = match (neg, style.minus, f.sign_plus()) {
+        (true, Minus::Hyphen, _) => "-",
+        (true, Minus::Sign, _) => "\u{2212}",
+        (false, _, true) => "+",
+        (false, _, false) => "",
+    };
+    let Some((ints, pad)) = style.width else {
+        return pad_sign(f, sign, |f| write!(f, "{digits}{unit}"));
+    };
+    let missing = usize::from(ints).saturating_sub(scan.ints);
+    let slot = if sign.is_empty() { "\u{2007}" } else { sign };
+    pad_sign(f, "", |f| {
+        if pad == Pad::FigureSpace {
+            for _ in 0..missing {
+                f.write_char(FIGURE_SPACE)?;
+            }
+        }
+        f.write_str(slot)?;
+        if pad == Pad::Zero {
+            for _ in 0..missing {
+                f.write_char('0')?;
+            }
+        }
+        write!(f, "{digits}{unit}")
+    })
+}
+
+/// Reads a number's digits as they are written: how many come before the point, and whether one isn't zero.
+struct Scan {
+    ints: usize,
+    in_ints: bool,
+    nonzero: bool,
+}
+
+impl fmt::Write for Scan {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        for c in s.chars() {
+            let digit = c.is_ascii_digit();
+            self.in_ints &= digit;
+            if self.in_ints {
+                self.ints = self.ints.saturating_add(1);
+            }
+            self.nonzero |= digit && c != '0';
+        }
+        Ok(())
+    }
 }
 
 struct Body<F>(F);

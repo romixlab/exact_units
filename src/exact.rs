@@ -3,7 +3,8 @@
 use crate::constants::Constants;
 use crate::fixed::FixedScale;
 use crate::format::choose::choose;
-use crate::tree::{is_ratio, write_unit};
+use crate::format::{Format, writable};
+use crate::tree::write_unit;
 use crate::units::{Per, Times};
 use crate::{
     Bounds, Fixed, Magnitude, MagnitudeError, NanFree, Prefix, Repr, Rounding, Storage, Unit,
@@ -71,7 +72,7 @@ mod big_exact;
 mod bignum;
 mod certified;
 pub(crate) mod compare;
-mod decimal;
+pub(crate) mod decimal;
 #[cfg(feature = "dimensionless")]
 mod exp;
 mod first_order;
@@ -98,7 +99,6 @@ pub use big_exact::BigExact;
 #[cfg(feature = "bignum")]
 pub use bignum::{BigFraction, NotAFraction};
 pub use certified::{NearTie, Refused};
-use decimal::{Expansion, write_fraction};
 pub use first_order::{FirstOrder, MAX_SOURCES, Source};
 pub use fraction::{Fraction, Fraction8};
 #[cfg(feature = "levels")]
@@ -720,19 +720,11 @@ impl<U: Unit, R: ExactNum> fmt::Debug for InPrefix<U, R> {
 /// The prefix `prefix` as `U` is written with: a ratio is read with %, ‰, ppm, ppb or nothing, and a unit that takes
 /// no such prefix (`min`, `g_n`) with none, so any other prefix is written as nothing and reads back.
 fn prefix_for<U: Unit>(prefix: Prefix) -> Prefix {
-    let ratio_prefix = matches!(
-        prefix,
-        Prefix::Unit | Prefix::Centi | Prefix::Milli | Prefix::Micro | Prefix::Nano
-    );
-    if (is_ratio(&U::EXPR) && !ratio_prefix) || !crate::tree::prefix_allowed(prefix, &U::EXPR) {
-        Prefix::Unit
-    } else {
-        prefix
-    }
+    writable(prefix, &U::EXPR)
 }
 
 /// `x` of `U` in steps of `prefix` (`x / 10³` in kilo, `x / 2¹⁰` in kibi), `None` where it doesn't fit.
-fn value_in<R: ExactNum>(x: &R, prefix: Prefix) -> Option<R> {
+pub(crate) fn value_in<R: ExactNum>(x: &R, prefix: Prefix) -> Option<R> {
     match prefix.pow10() {
         Some(e) => x.checked_mul(&R::from_fraction(Fraction::pow10(
             i32::from(e).checked_neg()?,
@@ -750,40 +742,13 @@ fn write_in<U: Unit, R: ExactNum>(
     x.write_in::<U>(prefix, f)
 }
 
-/// [write_in] of a [Fraction].
+/// [write_in] of a [Fraction]: [Format] with every digit, in `prefix` where the value has a form in it.
 fn write_fraction_in<U: Unit>(
     x: Fraction,
     prefix: Prefix,
     f: &mut fmt::Formatter<'_>,
 ) -> fmt::Result {
-    let unit = &U::EXPR;
-    let prefix = prefix_for::<U>(prefix);
-    // a decimal prefix moves the point; any other scale divides
-    let (scaled, shift) = match prefix.pow10() {
-        Some(e) => (Some(x), i32::from(e).saturating_neg()),
-        None => (
-            prefix
-                .magnitude()
-                .and_then(|m| Fraction::from_magnitude(&m))
-                .and_then(|m| x.checked_div(m)),
-            0,
-        ),
-    };
-    if let Some(e) = scaled.and_then(|s| Expansion::of(s, shift)) {
-        write!(f, "{e}")?;
-        return write_unit(prefix, unit, f);
-    }
-    let in_prefix = match prefix.pow10() {
-        Some(e) => x.checked_mul(Fraction::pow10(i32::from(e).saturating_neg())),
-        None => scaled,
-    };
-    if let Some(s) = in_prefix {
-        write_fraction(s, f)?;
-        write_unit(prefix, unit, f)
-    } else {
-        write_fraction(x, f)?;
-        write_unit(Prefix::Unit, unit, f)
-    }
+    fmt::Display::fmt(&Format::new().any_prefix(prefix).value(x, &U::EXPR), f)
 }
 
 impl<U: Unit, R: ExactNum> fmt::Display for Exact<U, R> {

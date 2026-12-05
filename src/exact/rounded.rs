@@ -3,6 +3,7 @@
 
 use super::num::sealed::Sealed as _;
 use super::{Exact, ExactNum, Fraction, prefix_for, value_in, write_in};
+use crate::format::integer_digits;
 use crate::tree::write_unit;
 use crate::{MagnitudeOf, Prefix, Rounding, Unit};
 use core::fmt;
@@ -172,18 +173,10 @@ fn times_pow10<R: ExactNum>(x: &R, e: i32) -> Option<R> {
 
 /// `n / 10^places` with exactly `places` digits after the point; the sign of `n`.
 fn write_places(n: i128, places: u8, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    let sign = if n < 0 { "-" } else { "" };
-    let a = n.unsigned_abs();
-    if places == 0 {
-        return write!(f, "{sign}{a}");
+    if n < 0 {
+        f.write_str("-")?;
     }
-    let p = 10u128.checked_pow(u32::from(places)).ok_or(fmt::Error)?;
-    let (whole, frac) = (
-        a.checked_div(p).ok_or(fmt::Error)?,
-        a.checked_rem(p).ok_or(fmt::Error)?,
-    );
-    let width = usize::from(places);
-    write!(f, "{sign}{whole}.{frac:0width$}")
+    integer_digits(f, n.unsigned_abs(), i32::from(places))
 }
 
 /// `x` rounded by `r` to a whole number of `10^k`: the number of steps and the rounded value, `None` past `i128`.

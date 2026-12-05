@@ -571,6 +571,14 @@ fn text_exp(e: i64) -> Result<i32, Kind> {
 /// The number at the start of `s` as `x · 10^e` and the text after it: the grammar of [Fraction]'s, digits of any
 /// length (a decimal, one with its repetend in brackets, a fraction of two decimals).
 pub(crate) fn number(s: &str) -> Result<(BigFraction, i32, &str), Kind> {
+    // U+2212, the typeset minus, as `-`
+    if let Some(rest) = s.strip_prefix(crate::format::MINUS_SIGN) {
+        if rest.starts_with(['+', '-', crate::format::MINUS_SIGN]) {
+            return Err(Kind::Form);
+        }
+        let (x, e, rest) = number(rest)?;
+        return Ok((x.negate(), e, rest));
+    }
     if let Some(r) = repeating(s) {
         return r.map(|(x, rest)| (x, 0, rest));
     }

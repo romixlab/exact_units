@@ -74,7 +74,7 @@ mod exact;
 #[cfg(feature = "levels")]
 pub mod exposure;
 mod fixed;
-mod format;
+pub mod format;
 #[cfg(feature = "counting")]
 mod index;
 mod interval;

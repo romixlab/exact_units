@@ -72,6 +72,8 @@ pages! {
     Declare = "units/declare.md";
     #[cfg(all(feature = "electrical", feature = "time", feature = "mechanical", feature = "information", feature = "levels"))]
     Names = "units/names.md";
+    #[cfg(all(feature = "mechanical", feature = "time", feature = "electrical"))]
+    RunTimeFormat = "units/format.md";
     #[cfg(feature = "shrink_wrap")]
     Wire = "wire/shrink_wrap.md";
     Sensors = "recipes/sensors.md";

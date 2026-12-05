@@ -21,6 +21,14 @@ impl Decimal {
     /// `e` (`"5eV"` is 5 and `"eV"`). `None` when `s` doesn't start with a number, or its significant digits don't
     /// fit 128 bits (trailing zeros, before or after the point, never count), or the power of ten passes `i32`.
     pub(crate) fn parse(s: &str) -> Option<(Decimal, &str)> {
+        // U+2212, the typeset minus, as `-`
+        if let Some(rest) = s.strip_prefix(crate::format::MINUS_SIGN) {
+            if rest.starts_with(['+', '-']) {
+                return None;
+            }
+            let (d, rest) = Self::parse(rest)?;
+            return Some((Decimal { neg: d.m != 0, ..d }, rest));
+        }
         let b = s.as_bytes();
         let mut i = 0usize;
         let mut neg = false;

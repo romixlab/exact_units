@@ -2,6 +2,10 @@
 
 ### 🚀 Features
 
+- `format::Format` (IO-20): run-time values and units as text, with significant digits, one prefix per range, U+2212, figure-space widths.
+- `ParsedUnit` is a unit tree, and `ParsedUnit::unprefixed` takes its prefixes out (IO-20).
+- Every number reader takes U+2212 as a minus: `str::parse`, the `Registry`, `serde::with_unit` (IO-20).
+- `Exact`'s `{}` takes the formatter's precision as decimals, and its width, fill, alignment, `+` and `0` (IO-20).
 - `Exact`'s `{}` and `auto_prefix` pick prefixes on powers and products: `740.1 mm²`, `61.3 cm³`, `12.5 mN·m` (UNIT-22).
 - `units::StandardGravity` (UNIT-20): standard gravity, symbol `g_n`, exactly 9.80665 m/s², an acceleration without prefixes.
 - API snapshots live in `api_snapshots/`, saved by `ww api save`; `just lint` runs `just api-check`.
