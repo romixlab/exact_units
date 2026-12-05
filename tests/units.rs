@@ -755,6 +755,9 @@ fn standard_gravity() {
         Fixed::<StandardGravity, One, u8>::new(2).to_string(),
         "2 g_n"
     );
+    // a prefix it doesn't take is never written: the value is in g_n itself
+    assert_eq!(lateral.to_string(), "-0.5 g_n");
+    assert_eq!(format!("{lateral:?}"), "StandardGravity(-0.5 g_n i32)");
     let Some(UnitExpr::Named(def)) = units::by_name("StandardGravity") else {
         panic!("StandardGravity is no named unit")
     };

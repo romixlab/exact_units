@@ -1,6 +1,6 @@
 // exact_units 0.1.0 traits and types, saved by `ww api save`.
 // Do not edit, bump the crate version and save a new snapshot instead.
-// shrink_wrap sha256: 14df11f314dcee65da3017b58a5fdecdd01a7a39aea656e6363c978d637ff0f3
+// shrink_wrap sha256: 1d66340303ad9e2a4e65e68a2db13e137be0a539184c71a20285d20370b0b644
 (magic: 2837124336, ww_self_version: (major: 0, minor: 7, patch: 0), root: (docs: [
     "Units of measure fixed at compile time, exact: a number with its unit, scale and storage in the type, on the wire",
     "exactly the number.",
@@ -4364,7 +4364,8 @@
     InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
         "Absorbance A = −lg T of a transmitted power ratio T, AU ((ln 10)/2 [NeperLoss], exactly): the loss in bels of",
         "power, so 1 AU is 10 dB. Decadic, and positive for a decay as a [DecibelLoss] is; a lab\'s \"OD\".",
-        "`Fixed<Absorbance, Milli, _>` prints mAU. [to_gain](crate::Fixed::to_gain) into `Per<Watt, Watt>` is T.",
+        "`Fixed<Absorbance, Milli, _>` prints in AU (`0.622 AU`), as AU takes no prefix. [to_gain](crate::Fixed::to_gain)",
+        "into `Per<Watt, Watt>` is T.",
     ], ident: "Absorbance", generics: [], fields: Unit, sparse: false, path: Some([
         "units",
     ]), instance_of: None, extra: Some((transparent: false, marker: Some(Unit((id: (crate_name: "exact_units", name: "Absorbance"), names: (symbol: "AU", ascii: None, long: "absorbance unit", plural: "absorbance units", aliases: "", ucum: None, prefixes: r#None), dim: (system: (crate_name: "exact_units", name: "Si"), exps: [

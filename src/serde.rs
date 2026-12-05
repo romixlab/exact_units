@@ -364,7 +364,7 @@ mod index {
             f.write_str("index ")?;
             self.index.fmt_number(f)?;
             f.write_str(" is out of ")?;
-            write_range::<T, B>(f)
+            write_range::<T, B>(f, None)
         }
     }
 

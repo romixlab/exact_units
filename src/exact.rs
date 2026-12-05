@@ -708,14 +708,14 @@ impl<U: Unit, R: ExactNum> fmt::Debug for InPrefix<U, R> {
     }
 }
 
-/// The prefix `prefix` as `U` is written with: a ratio is read with %, ‰, ppm, ppb or nothing, so any other prefix
-/// is written as nothing and reads back.
+/// The prefix `prefix` as `U` is written with: a ratio is read with %, ‰, ppm, ppb or nothing, and a unit that takes
+/// no such prefix (`min`, `g_n`) with none, so any other prefix is written as nothing and reads back.
 fn prefix_for<U: Unit>(prefix: Prefix) -> Prefix {
     let ratio_prefix = matches!(
         prefix,
         Prefix::Unit | Prefix::Centi | Prefix::Milli | Prefix::Micro | Prefix::Nano
     );
-    if is_ratio(&U::EXPR) && !ratio_prefix {
+    if (is_ratio(&U::EXPR) && !ratio_prefix) || !crate::tree::prefix_allowed(prefix, &U::EXPR) {
         Prefix::Unit
     } else {
         prefix

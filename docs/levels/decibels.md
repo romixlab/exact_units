@@ -287,7 +287,7 @@ let epsilon = Fixed::<MolarAbsorptivity, One, u32>::new(6220);
 let path = Fixed::<Meter, Milli, u32>::new(10);
 let c = Fixed::<MolePerLitre, Micro, u32>::new(100);
 let a = (epsilon * path * c).convert::<Absorbance, Milli, u32>().unwrap();
-assert_eq!(a.to_string(), "622 mAU");
+assert_eq!(a.to_string(), "0.622 AU");
 
 // τ = ln 10 · A: ln 10 isn't a fraction of integers, so the rounding has a name
 let tau = a.convert_rounded::<OpticalDepth, Milli, u32>(Rounding::NearestEven).unwrap();

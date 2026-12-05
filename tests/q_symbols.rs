@@ -1187,6 +1187,32 @@ fn resolve_agrees() {
     }
 }
 
+/// `f::<units::M>(args)` for the marker named `marker`, one of the table's: a marker missing here fails the test that
+/// meets it.
+macro_rules! by_marker {
+    ($marker:expr, $f:ident $args:tt) => {
+        by_marker!(@list $marker, $f $args;
+            Absorbance, Ampere, Arcminute, Arcsecond, AtmosphereStandard, AtmosphereTechnical, Barn, Baud, Becquerel, Bit, Block, BtuIt,
+            BtuMean, BtuTh, Byte, CalorieFoodIt, CalorieFoodTh, CalorieIt, CalorieMean, CalorieTh, Candela,
+            Cental, Char, Chunk, CircularMil, Code, Coulomb, Curie, Cycle, Dalton, Day, Degree, Doubleword, ElectronVolt, Entry,
+            Farad, Frame, Gon, Grain, Gram, Gray, Halfword, Hand, Henry, Hertz, Hour, Inch, Item, JulianYear, Joule, Katal, Kelvin,
+            KilocalorieIt, KilocalorieTh, KilogramForce, Kip, Knot, Ksi, Line, Litre, Lumen, Lux, Meter,
+            Microinch, MilePerHour, Mole, Newton, Nibble, Nit, Ohm, OpticalDepth, OunceForce, Packet, Pascal,
+            Pennyweight, Poundal, PoundForce, Psf, Psi, Quad, Rad, Radian, Ratio, Record, Rem, Roentgen, Rood, Row, Sample, Second,
+            Sector, Siemens, Sievert, Slug, StandardGravity, Steradian, Stone, Stop, StreckSwedish, Tesla, Thou, TonForceShort, Tonne,
+            TonOfRefrigeration, TonOfTnt, TonShort, Torr, Turn, Var, Volt, VoltAmpere, Watt, Weber, Week, Word, Yard,
+            Event, Pulse, Tick, Channel, Pin, Step, Segment, Session, Boot, Operation, Argument, Filter, Fifo, Buffer,
+            TimeQuantum, Scan, Month, Interface, Retry, Request,
+        )
+    };
+    (@list $marker:expr, $f:ident $args:tt; $($m:ident),* $(,)?) => {
+        match $marker {
+            $(stringify!($m) => $f::<units::$m> $args,)*
+            m => panic!("add {m} to the markers of by_marker!"),
+        }
+    };
+}
+
 /// What the run-time text reader makes of `1 {form}` for the marker `M`, against `10^pow10 · 2^pow2` of it.
 fn reads<M: exact_units::Unit>(form: &str, pow10: i32, pow2: u32) -> Result<(), String> {
     use exact_units::Exact;
@@ -1228,28 +1254,7 @@ fn text_reader_agrees() {
             }
         }
         for (form, pow10, pow2) in forms {
-            macro_rules! markers {
-                ($($m:ident),* $(,)?) => {
-                    match s.marker.as_str() {
-                        $(stringify!($m) => reads::<units::$m>(&form, pow10, pow2),)*
-                        m => panic!("add {m} to the markers of this test"),
-                    }
-                };
-            }
-            #[rustfmt::skip]
-            let r = markers!(
-                Absorbance, Ampere, Arcminute, Arcsecond, AtmosphereStandard, AtmosphereTechnical, Barn, Baud, Becquerel, Bit, Block, BtuIt,
-                BtuMean, BtuTh, Byte, CalorieFoodIt, CalorieFoodTh, CalorieIt, CalorieMean, CalorieTh, Candela,
-                Cental, Char, Chunk, CircularMil, Code, Coulomb, Curie, Cycle, Dalton, Day, Degree, Doubleword, ElectronVolt, Entry,
-                Farad, Frame, Gon, Grain, Gram, Gray, Halfword, Hand, Henry, Hertz, Hour, Inch, Item, JulianYear, Joule, Katal, Kelvin,
-                KilocalorieIt, KilocalorieTh, KilogramForce, Kip, Knot, Ksi, Line, Litre, Lumen, Lux, Meter,
-                Microinch, MilePerHour, Mole, Newton, Nibble, Nit, Ohm, OpticalDepth, OunceForce, Packet, Pascal,
-                Pennyweight, Poundal, PoundForce, Psf, Psi, Quad, Rad, Radian, Ratio, Record, Rem, Roentgen, Rood, Row, Sample, Second,
-                Sector, Siemens, Sievert, Slug, StandardGravity, Steradian, Stone, Stop, StreckSwedish, Tesla, Thou, TonForceShort, Tonne,
-                TonOfRefrigeration, TonOfTnt, TonShort, Torr, Turn, Var, Volt, VoltAmpere, Watt, Weber, Week, Word, Yard,
-                Event, Pulse, Tick, Channel, Pin, Step, Segment, Session, Boot, Operation, Argument, Filter, Fifo, Buffer,
-                TimeQuantum, Scan, Month, Interface, Retry, Request,
-            );
+            let r = by_marker!(s.marker.as_str(), reads(&form, pow10, pow2));
             match r {
                 Ok(()) => {}
                 Err(e) if e.ends_with("refuses it") => only_q.push(e),
@@ -1278,6 +1283,50 @@ fn text_reader_agrees() {
     };
     let other: Vec<&String> = only_q.iter().filter(|e| !gap(e)).collect();
     assert!(other.is_empty(), "only q! reads these: {other:?}");
+}
+
+/// A value of `M` in steps of `P`, as `{}` writes it, reads back through the [Registry](exact_units::Registry), which
+/// takes a prefix only on a unit that allows it, as the same exact value.
+fn prints_back_in<M: exact_units::Unit, P: exact_units::FixedScale>(
+    raw: i32,
+) -> Result<(), String> {
+    use exact_units::{Exact, Fixed, Registry};
+    let tables = [units::ALL, units::CUSTOMARY];
+    let v = Fixed::<M, P, i32>::new(raw);
+    let text = v.to_string();
+    match (
+        Registry::new(&tables).parse::<M>(&text),
+        Exact::<M>::from_fixed(v),
+    ) {
+        (Ok(x), Some(want)) if x == want => Ok(()),
+        (Ok(x), _) => Err(format!("{text:?} reads as {x}")),
+        (Err(e), _) => Err(format!("{text:?} doesn't read: {e}")),
+    }
+}
+
+/// [prints_back_in] in milli, deci, kilo and mega.
+fn prints_back<M: exact_units::Unit>() -> Result<(), String> {
+    use exact_units::prefix::{Deci, Kilo, Mega, Milli};
+    prints_back_in::<M, Milli>(-5)?;
+    prints_back_in::<M, Deci>(3)?;
+    prints_back_in::<M, Kilo>(7)?;
+    prints_back_in::<M, Mega>(-2)
+}
+
+/// Every marker of the table, in a prefix it takes or not, prints as text that reads back as the same value: a unit
+/// that takes no such prefix is written in the unit itself (`0.005 min`, `-0.5 g_n`), never `5 mmin` or `-5 dg_n`.
+#[test]
+fn display_reads_back_in_every_prefix() {
+    let g = generate();
+    let mut wrong: Vec<String> = Vec::new();
+    // a ratio's %, ‰, ppm and ppb aren't the Registry's yet (IO-10); text_reader_agrees reads them
+    for s in g.units.iter().filter(|s| s.marker != "Ratio") {
+        if let Err(e) = by_marker!(s.marker.as_str(), prints_back()) {
+            wrong.push(format!("{}: {e}", s.marker));
+        }
+    }
+    wrong.dedup();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// A unit's long name and plural read as text through the [Registry](exact_units::Registry), as its symbol does:

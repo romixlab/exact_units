@@ -73,11 +73,11 @@ fn molar_product() {
         .convert::<Absorbance, Milli, u32>()
         .unwrap();
     assert_eq!(a.get(), 622);
-    assert_eq!(a.to_string(), "622 mAU");
+    assert_eq!(a.to_string(), "0.622 AU");
     assert_eq!(epsilon.to_string(), "6220 AU/(M·cm)");
     assert_eq!(
         Fixed::<OpticalDepth, Milli, u16>::new(1432).to_string(),
-        "1432 mτ"
+        "1.432 τ"
     );
 }
 

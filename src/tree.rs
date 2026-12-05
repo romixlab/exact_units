@@ -604,14 +604,36 @@ pub(crate) fn takes_bare_prefix<'t, E: Tree<'t>>(e: &E) -> bool {
     matches!(e.node(), Some(Node::Named { symbol, .. }) if prefix_binds(symbol))
 }
 
+/// Whether [write_unit] may write `prefix` on `unit` so that the text reads back: not on a named unit whose symbol is
+/// no product, quotient or power and whose names don't allow the prefix (`min`, `g_n`, `kgf`, `Ci`). A value in such
+/// a unit is written in the unit itself instead (`0.005 min`). A ratio, a prefix [moved] inside (`mm²`, `mL/s`) and a
+/// compound symbol, whose first factor takes the prefix (`mm/s`, `m(m²)`), keep it.
+pub(crate) fn prefix_allowed<'t, E: Tree<'t>>(prefix: Prefix, unit: &E) -> bool {
+    if prefix == Prefix::Unit || is_ratio(unit) || moved(prefix, unit).is_some() {
+        return true;
+    }
+    match unit.node() {
+        Some(Node::Named {
+            symbol,
+            names: Some(names),
+            ..
+        }) if !symbol.contains(['/', '·']) && !symbol.contains(EXPONENT) => {
+            names.prefixes.allows(prefix)
+        }
+        _ => true,
+    }
+}
+
+/// The superscripts of an exponent in a symbol.
+const EXPONENT: [char; 11] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹', '⁻'];
+
 /// Whether a prefix written straight before `symbol` means the prefix times the unit: `mV`, `mm/s`, `mN·m`. Not where
 /// the first factor has an exponent (`mm²` is (mm)², 10⁻⁶ m², and `mm³/s` is 10⁻⁹ m³/s) or already has a prefix
 /// (`kg/m³`, `kgf`): such a unit takes it on the whole of it in parentheses, `m(m²)`, as a compound unit does, unless
 /// [moved] finds the form people write.
 pub(crate) fn prefix_binds(symbol: &str) -> bool {
     let lead = symbol.split(['/', '·']).next().unwrap_or(symbol);
-    !lead.starts_with("kg")
-        && !lead.contains(['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹', '⁻'])
+    !lead.starts_with("kg") && !lead.contains(EXPONENT)
 }
 
 /// The powers of ten that move inside a square metre: dm², cm², mm², µm², nm², km². Other prefixes aren't used on a

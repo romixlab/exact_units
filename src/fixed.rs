@@ -1741,7 +1741,9 @@ fn rescale<T: Storage>(x: Repr, scale: Magnitude) -> Option<T> {
 /// The number as stored and the prefix with the unit: `1500 µs`, `4 KiB`, `50 %`, a scale without a prefix after
 /// the number (`15·10⁻⁴ s`, `32767·1/65535`). On square and cubic metres a prefix people use with the power goes
 /// inside, as [write_unit] says: `5 mm²` is a [Fixed] of `Area` in `Micro`, `5 L/s` of `VolumetricFlow` in `Milli`. A
-/// scale on a quotient goes where people write it: `5 dB/km`, `5 mg/L`, `5 µS/cm`.
+/// scale on a quotient goes where people write it: `5 dB/km`, `5 mg/L`, `5 µS/cm`. A unit that takes no such prefix
+/// gets none: its value is written in the unit itself, as `{:#}` writes it, so the text reads back (`0.005 min`,
+/// `-0.5 g_n`, never `5 mmin` or `-5 dg_n`).
 ///
 /// `{:#}` writes the value in the unit itself, `0.0015 s`: exactly where the steps are a fraction of integers whose
 /// decimal ends (powers of ten, Q formats and binary angles, `1/65535` not), as a float otherwise. A dimensionless
@@ -1751,13 +1753,8 @@ fn rescale<T: Storage>(x: Repr, scale: Magnitude) -> Option<T> {
 /// `+` and `0` apply to the whole field with the unit (`{:#10.2}` of 1500 mV is `    1.50 V`).
 impl<U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> fmt::Display for Fixed<U, P, T, B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if f.alternate() {
-            let x = Number::of(self.value, P::SCALE);
-            let prec = f.precision();
-            format::pad(f, x.is_negative(), |f| {
-                x.write_abs(prec, f)?;
-                write_unit(Prefix::Unit, &U::EXPR, f)
-            })
+        if f.alternate() || !writes_prefix::<P>(U::EXPR) {
+            write_in_unit::<U, P, T>(self.value, f)
         } else {
             self.value.fmt_number(f)?;
             write_prefix_unit::<P>(U::EXPR, f)
@@ -1811,7 +1808,9 @@ fn write_exp<U: Unit, P: FixedScale>(
     e: char,
     number: impl Fn(&mut fmt::Formatter<'_>) -> fmt::Result,
 ) -> fmt::Result {
-    let shift = P::SCALE.as_pow10().filter(|_| f.alternate());
+    let shift = P::SCALE
+        .as_pow10()
+        .filter(|_| f.alternate() || !writes_prefix::<P>(U::EXPR));
     let Some(shift) = shift else {
         number(f)?;
         return write_prefix_unit::<P>(U::EXPR, f);
@@ -1834,6 +1833,40 @@ struct Exp<'a, F>(&'a F);
 impl<F: Fn(&mut fmt::Formatter<'_>) -> fmt::Result> fmt::Display for Exp<'_, F> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         (self.0)(f)
+    }
+}
+
+/// Whether `{}` writes the scale `P` as a prefix on `unit`: not where the unit takes no such prefix
+/// ([prefix_allowed](crate::tree::prefix_allowed): `min`, `g_n`), whose value [write_number_unit] writes in the unit
+/// itself, so the text reads back. A scale with no prefix's name (`1/65535`) is written after the number, as it is.
+pub(crate) fn writes_prefix<P: FixedScale>(unit: &UnitExpr) -> bool {
+    Prefix::named_of(&P::SCALE).is_none_or(|p| crate::tree::prefix_allowed(p, &unit))
+}
+
+/// `v` steps of `P` in the unit itself, as `{:#}` writes it, with the formatter's flags: `-0.5 g_n`, `0.005 min`.
+pub(crate) fn write_in_unit<U: Unit, P: FixedScale, T: Storage>(
+    v: T,
+    f: &mut fmt::Formatter<'_>,
+) -> fmt::Result {
+    let x = Number::of(v, P::SCALE);
+    let prec = f.precision();
+    format::pad(f, x.is_negative(), |f| {
+        x.write_abs(prec, f)?;
+        write_unit(Prefix::Unit, &U::EXPR, f)
+    })
+}
+
+/// `v` steps of `P` and the unit, as `{}` writes it: in `P`'s prefix (`1500 µs`), or in the unit itself where the
+/// unit takes no such prefix ([writes_prefix]).
+pub(crate) fn write_number_unit<U: Unit, P: FixedScale, T: Storage>(
+    v: T,
+    f: &mut fmt::Formatter<'_>,
+) -> fmt::Result {
+    if writes_prefix::<P>(U::EXPR) {
+        v.fmt_number(f)?;
+        write_prefix_unit::<P>(U::EXPR, f)
+    } else {
+        write_in_unit::<U, P, T>(v, f)
     }
 }
 
@@ -1871,16 +1904,16 @@ pub(crate) fn write_prefix_unit<P: FixedScale>(
 }
 
 /// `Second(1500 µs u32)`: the unit's name, the value as `Display` shows it, and the storage; bounds after it when
-/// there are some (`Second(10 ms u16, 1..=5000)`).
+/// there are some, in steps (`Second(10 ms u16, 1..=5000)`), or in the unit itself where `Display` writes the value
+/// so (`Minute(0.01 min u16, 0.001..=5)`).
 impl<U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> fmt::Debug for Fixed<U, P, T, B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}(", U::EXPR.name())?;
-        self.value.fmt_number(f)?;
-        write_prefix_unit::<P>(U::EXPR, f)?;
+        write_number_unit::<U, P, T>(self.value, f)?;
         write!(f, " {}", T::NAME)?;
         if B::MIN.is_some() || B::MAX.is_some() {
             f.write_str(", ")?;
-            write_range::<T, B>(f)?;
+            write_range::<T, B>(f, (!writes_prefix::<P>(U::EXPR)).then_some(P::SCALE))?;
         }
         f.write_str(")")
     }
@@ -1897,11 +1930,15 @@ impl<U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> fmt::Display for OutOfRan
                 T::NAME
             );
         }
-        self.value().fmt_number(f)?;
-        write_prefix_unit::<P>(U::EXPR, f)?;
+        write_number_unit::<U, P, T>(self.value(), f)?;
         f.write_str(" is out of ")?;
-        write_range::<T, B>(f)?;
-        write_prefix_unit::<P>(U::EXPR, f)?;
+        if writes_prefix::<P>(U::EXPR) {
+            write_range::<T, B>(f, None)?;
+            write_prefix_unit::<P>(U::EXPR, f)?;
+        } else {
+            write_range::<T, B>(f, Some(P::SCALE))?;
+            write_unit(Prefix::Unit, &U::EXPR, f)?;
+        }
         write!(f, " ({}, {})", U::EXPR.name(), T::NAME)
     }
 }
@@ -1912,7 +1949,7 @@ impl<U, P, T: Storage, B: Bounds<T>> fmt::Debug for OutOfRange<U, P, T, B> {
         f.write_str("OutOfRange(")?;
         self.value().fmt_number(f)?;
         f.write_str(", ")?;
-        write_range::<T, B>(f)?;
+        write_range::<T, B>(f, None)?;
         f.write_str(")")
     }
 }
@@ -1923,8 +1960,20 @@ impl<U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> core::error::Error
 }
 
 /// `1..=5000`, `..=5000` or `1..=`; a [OneOf] set as its values, a run of consecutive ones as its ends:
-/// `{0..=8, 12, 16}`.
-pub(crate) fn write_range<T: Storage, B: Bounds<T>>(f: &mut fmt::Formatter<'_>) -> fmt::Result {
+/// `{0..=8, 12, 16}`. With `in_unit`, each bound is that many steps of the scale written in the unit itself, as
+/// [write_in_unit] writes a value: `0.1..=0.5`.
+pub(crate) fn write_range<T: Storage, B: Bounds<T>>(
+    f: &mut fmt::Formatter<'_>,
+    in_unit: Option<Magnitude>,
+) -> fmt::Result {
+    let number = |x: T, f: &mut fmt::Formatter<'_>| match in_unit {
+        None => x.fmt_number(f),
+        Some(scale) => {
+            let x = Number::of(x, scale);
+            f.write_str(if x.is_negative() { "-" } else { "" })?;
+            x.write_abs(None, f)
+        }
+    };
     if let Some(set) = B::SET {
         f.write_str("{")?;
         let mut first = true;
@@ -1934,10 +1983,10 @@ pub(crate) fn write_range<T: Storage, B: Bounds<T>>(f: &mut fmt::Formatter<'_>) 
             first = false;
             r = r.and_then(|()| {
                 f.write_str(sep)?;
-                lo.fmt_number(f)?;
+                number(lo, f)?;
                 if lo != hi {
                     f.write_str("..=")?;
-                    hi.fmt_number(f)?;
+                    number(hi, f)?;
                 }
                 Ok(())
             });
@@ -1946,11 +1995,11 @@ pub(crate) fn write_range<T: Storage, B: Bounds<T>>(f: &mut fmt::Formatter<'_>) 
         return f.write_str("}");
     }
     if let Some(min) = B::MIN {
-        min.fmt_number(f)?;
+        number(min, f)?;
     }
     f.write_str("..=")?;
     if let Some(max) = B::MAX {
-        max.fmt_number(f)?;
+        number(max, f)?;
     }
     Ok(())
 }
@@ -2000,7 +2049,9 @@ impl<U: Unit, P: FixedScale, T: Storage + defmt::Format, B: Bounds<T>> defmt::Fo
             UnitExpr::Named(UnitDef {
                 names: UnitNames { symbol, .. },
                 ..
-            }) if P::SYMBOL.is_empty() && P::RUNTIME.is_none() => {
+            }) if (P::SYMBOL.is_empty() && P::RUNTIME.is_none())
+                || !writes_prefix::<P>(U::EXPR) =>
+            {
                 defmt::write!(f, "{} ·{} {=str}", self.value, P::SCALE, symbol);
             }
             UnitExpr::Named(UnitDef {

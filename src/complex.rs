@@ -69,7 +69,7 @@
 //! let _ = Complex::<Ohm, One, i32>::new(1, 2) / Complex::<Ohm, One, i32>::new(1, 2);
 //! ```
 
-use crate::fixed::{Number, Requant, check_product, format, write_prefix_unit};
+use crate::fixed::{Number, Requant, check_product, format, write_prefix_unit, writes_prefix};
 use crate::prefix::{Product, Quotient};
 use crate::units::{Per, Times};
 use crate::{
@@ -916,7 +916,7 @@ impl<U: Unit, P: FixedScale, T: ComplexStorage, B: Unlimited<T>> fmt::Display
     for Complex<U, P, T, B>
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if f.alternate() {
+        if f.alternate() || !writes_prefix::<P>(U::EXPR) {
             let (re, im) = (Number::of(self.re, P::SCALE), Number::of(self.im, P::SCALE));
             let prec = f.precision();
             return format::pad(f, re.is_negative(), |f| {

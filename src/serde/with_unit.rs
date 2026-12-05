@@ -75,7 +75,7 @@
 
 use crate::OutOfRange;
 use crate::exact::read_text as read_exact;
-use crate::fixed::write_prefix_unit;
+use crate::fixed::write_number_unit;
 use crate::text::unit::{TextPrefix, UnitText, prefix_of};
 use crate::text::{Buf, Decimal};
 use crate::tree::is_ratio;
@@ -329,8 +329,7 @@ impl<U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> fmt::Display for TextErro
 
 /// `1 ms`, `1·2⁻¹⁵`: one step of `P` in `U`.
 fn write_step<U: Unit, P: FixedScale>(f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    f.write_str("1")?;
-    write_prefix_unit::<P>(U::EXPR, f)
+    write_number_unit::<U, P, u8>(1, f)
 }
 
 /// `v` for an error message only: it may be NaN, and is never handed out.

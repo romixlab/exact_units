@@ -399,7 +399,8 @@ crate::unit! {
 
     /// Absorbance A = −lg T of a transmitted power ratio T, AU ((ln 10)/2 [NeperLoss], exactly): the loss in bels of
     /// power, so 1 AU is 10 dB. Decadic, and positive for a decay as a [DecibelLoss] is; a lab's "OD".
-    /// `Fixed<Absorbance, Milli, _>` prints mAU. [to_gain](crate::Fixed::to_gain) into `Per<Watt, Watt>` is T.
+    /// `Fixed<Absorbance, Milli, _>` prints in AU (`0.622 AU`), as AU takes no prefix. [to_gain](crate::Fixed::to_gain)
+    /// into `Per<Watt, Watt>` is T.
     #[cfg(feature = "levels")]
     pub struct Absorbance = "AU" (long "absorbance unit"), base(NeperLoss), Exact(1 / 2, ln10 1);
 
