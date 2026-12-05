@@ -70,7 +70,10 @@ fn a_value_keeps_its_unit() {
     assert_eq!(text(Format::new(), 61.3e-6, &Volume::EXPR), "61.3 cm³");
     assert_eq!(text(Format::new(), 0.0613, &units::Litre::EXPR), "61.3 mL");
     // kilograms per cubic metre stay per cubic metre, the prefix on the gram; grams per litre stay per litre
-    assert_eq!(text(Format::new(), 1.2e-6, &units::Density::EXPR), "1.2 mg/m³");
+    assert_eq!(
+        text(Format::new(), 1.2e-6, &units::Density::EXPR),
+        "1.2 mg/m³"
+    );
     assert_eq!(text(Format::new(), 0.5, &units::Density::EXPR), "500 g/m³");
     type GramPerLitre = units::Per<units::Gram, units::Litre>;
     assert_eq!(text(Format::new(), 1.2e-3, &GramPerLitre::EXPR), "1.2 mg/L");
@@ -270,4 +273,39 @@ fn exact_writes_through_the_format() {
     assert_eq!(format!("{x:>13}"), "   -740.1 mm²");
     assert_eq!(format!("{x:.0}"), "-740 mm²");
     assert_eq!(format!("{x:#}"), "-0.0007401 m²");
+}
+
+/// A bare dimension names its coherent unit: a named one without a quantity of its own, else the product of base
+/// units, of the same dimension for every unit of `units::ALL`, and the value reads back in it.
+#[test]
+fn a_dimension_names_its_coherent_unit() {
+    use exact_units::tree::dim;
+    let tables = [units::ALL];
+    let registry = Registry::new(&tables);
+    let symbol = |d| registry.coherent(d).map(|u| u.to_string());
+    assert_eq!(symbol(<units::Newton as Unit>::DIM).as_deref(), Some("N"));
+    assert_eq!(symbol(<Volt as Unit>::DIM).as_deref(), Some("V"));
+    // kinds of their own never stand for a bare dimension
+    assert_eq!(symbol(<units::Gray as Unit>::DIM).as_deref(), Some("m²/s²"));
+    assert_eq!(
+        symbol(<units::Becquerel as Unit>::DIM).as_deref(),
+        Some("s⁻¹")
+    );
+    for e in units::ALL {
+        let Some(want) = dim(e) else { continue };
+        let Some(unit) = registry.coherent(want) else {
+            continue;
+        };
+        assert!(
+            unit.dim().is_some_and(|d| d.same(want)),
+            "{unit} for {want}"
+        );
+        assert_eq!(unit.scale(), Some(exact_units::Magnitude::ONE), "{unit}");
+    }
+    let unit = registry
+        .coherent(<Torque as Unit>::DIM)
+        .expect("a torque's unit");
+    let written = text(FOUR, 0.0125, &unit);
+    assert_eq!(written, "12.50 mN·m");
+    assert_eq!(read::<Torque>(&written), Exact::new(125, 10_000));
 }

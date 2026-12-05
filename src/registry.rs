@@ -479,6 +479,48 @@ impl<'a> Registry<'a> {
             .filter(|d| !d.names.symbol.is_empty())
     }
 
+    /// The coherent SI unit of `dim`, for a value whose dimension alone is known. It is the first named unit of the
+    /// tables with this dimension, no scale and no quantity of its own (`N` for kg·m·s⁻², `V`, `m²/s`), so a kind of
+    /// its own such as `Gy`, `Bq` or `Hz` never stands for a bare dimension. Without one it is the product of base
+    /// units the dimension writes (`kg·m²·s⁻³·K⁻¹`, `s⁻¹`); `None` where the tables don't name one of those.
+    ///
+    /// ```
+    /// # #[cfg(all(feature = "mechanical", feature = "time", feature = "electrical"))] {
+    /// use exact_units::format::{Digits, Format};
+    /// use exact_units::{Registry, Unit, units};
+    ///
+    /// let tables = [units::ALL];
+    /// let registry = Registry::new(&tables);
+    /// let f = Format::new().digits(Digits::significant(3));
+    /// let force = registry.coherent(<units::Newton as Unit>::DIM).unwrap();
+    /// assert_eq!(f.value(0.0125, &force).to_string(), "12.5 mN");
+    /// let viscosity = registry.coherent(<units::KinematicViscosity as Unit>::DIM).unwrap();
+    /// assert_eq!(f.value(3e-6, &viscosity).to_string(), "3.00 mm²/s");
+    /// // s⁻¹ is a frequency and an activity: the bare dimension names neither
+    /// let per_second = registry.coherent(<units::Hertz as Unit>::DIM).unwrap();
+    /// assert_eq!(f.value(50.0, &per_second).to_string(), "50.0 s⁻¹");
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn coherent(&self, dim: Dim<'_>) -> Option<ParsedUnit<'a>> {
+        let named = self
+            .tables
+            .iter()
+            .flat_map(|t| t.iter())
+            .filter_map(|e| e.def())
+            .find(|d| d.dim.same(dim) && d.scale == Magnitude::ONE && d.quantity.is_none());
+        if let Some(def) = named {
+            let reading = Reading {
+                def,
+                prefix: Prefix::Unit,
+            };
+            return Some(ParsedUnit::of(core::iter::once(Factor { reading, exp: 1 })));
+        }
+        let mut text = crate::text::Buf::new();
+        write!(text, "{dim}").ok()?;
+        self.parse_unit(text.as_str(), Some(dim)).ok()
+    }
+
     /// The unit `text` names, settled by `expected` where a word reads two ways. Without an expected dimension an
     /// ambiguous word is an error that names two of its readings; with one, a unit of another dimension is a
     /// [ParseError::Mismatch].

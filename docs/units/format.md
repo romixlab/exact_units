@@ -40,6 +40,18 @@ assert_eq!(back, Exact::new(-7401, 10_000_000));
 assert_eq!(text.parse::<Exact<Area>>().unwrap(), back);
 ```
 
+A viewer that knows only a value's dimension asks the `Registry` for its coherent unit. `Registry::coherent` returns the first named unit of its tables with that dimension, no scale and no quantity of its own, such as `N` or `m²/s`. A unit that names a kind of its own, such as `Gy`, `Bq` or `Hz`, never stands for a bare dimension, so the result is otherwise the product of base units: `m²/s²`, `s⁻¹`.
+
+```rust
+use exact_units::format::Format;
+use exact_units::units::{self, Newton};
+use exact_units::{Registry, Unit};
+
+let tables = [units::ALL];
+let force = Registry::new(&tables).coherent(<Newton as Unit>::DIM).unwrap();
+assert_eq!(Format::new().value(0.0125, &force).to_string(), "12.5 mN");
+```
+
 A unit read from text keeps the prefixes it was written with, and a unit tree has no prefixed leaf. `ParsedUnit::unprefixed` takes them out and returns their factor, so that the formatter can choose a prefix again: `km/ms` becomes `m/s` and $10^6$.
 
 ## The prefix
