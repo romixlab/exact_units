@@ -9,7 +9,7 @@
 ))]
 
 use exact_units::format::{Digits, FIGURE_SPACE, Format, MINUS_SIGN, Minus, Pad};
-use exact_units::tree::Tree;
+use exact_units::tree::{Node, Tree};
 use exact_units::units::{
     self, Acceleration, Area, KinematicViscosity, Meter, MomentOfInertia, StandardGravity, Torque,
     Volt, Volume, VolumetricFlow, Wavenumber,
@@ -308,4 +308,32 @@ fn a_dimension_names_its_coherent_unit() {
     let written = text(FOUR, 0.0125, &unit);
     assert_eq!(written, "12.50 mN·m");
     assert_eq!(read::<Torque>(&written), Exact::new(125, 10_000));
+}
+
+/// A unit known by its symbol only, as a viewer keeps a symbol it can't read.
+#[derive(Copy, Clone)]
+struct Symbol(&'static str);
+
+impl<'a> Tree<'a> for Symbol {
+    fn node(&self) -> Option<Node<'a, Self>> {
+        Some(Node::Named {
+            crate_name: None,
+            name: self.0,
+            symbol: self.0,
+            names: None,
+            dim: None,
+            scale: None,
+        })
+    }
+}
+
+/// A unit known by its symbol only takes no prefix: nothing says which it takes, and `g` of standard gravity
+/// would read as milligrams.
+#[test]
+fn a_symbol_alone_takes_no_prefix() {
+    let g = Symbol("g");
+    assert_eq!(text(Format::new(), 0.0125, &g), "0.0125 g");
+    assert_eq!(Format::new().prefix_for(0.0125, &g), Prefix::Unit);
+    assert_eq!(text(Format::new().prefix(Prefix::Milli), 0.0125, &g), "0.0125 g");
+    assert_eq!(text(Format::new(), 2500.0, &Symbol("rpm")), "2500 rpm");
 }

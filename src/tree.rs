@@ -635,7 +635,8 @@ fn lead_atom<'t, E: Tree<'t>>(e: &E, depth: usize) -> Option<UnitNames<'t>> {
 }
 
 /// Whether [write_unit] may write `prefix` on `unit` so that the text reads back: not on a named unit whose symbol is
-/// no product, quotient or power and whose names don't allow the prefix (`min`, `g_n`, `kgf`, `Ci`), nor bare on a
+/// no product, quotient or power and whose names don't allow the prefix (`min`, `g_n`, `kgf`, `Ci`), nor on a named
+/// unit known by its name or symbol only (`g` that may be standard gravity would read as `mg`), nor bare on a
 /// compound symbol or a product whose first factor doesn't take it (`°/s`, `km/h`). A value in such a unit is written
 /// in the unit itself instead (`0.005 min`). A ratio, a prefix [moved] inside (`mm²`, `cm³/s`) and a compound unit
 /// whose prefix goes on the whole of it in parentheses (`m(kg·m²)`) keep it.
@@ -651,6 +652,8 @@ pub(crate) fn prefix_allowed<'t, E: Tree<'t>>(prefix: Prefix, unit: &E) -> bool 
         }) if !symbol.contains(['/', '·']) && !symbol.contains(EXPONENT) => {
             names.prefixes.allows(prefix)
         }
+        // known by its name or symbol only: nothing says which prefixes it takes
+        Some(Node::Named { names: None, .. }) => false,
         Some(Node::Named { symbol, .. }) if prefix_binds(symbol) => {
             lead_policy(symbol).is_none_or(|p| p.allows(prefix))
         }
