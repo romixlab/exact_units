@@ -778,6 +778,15 @@ fn standard_gravity() {
     );
     assert!(r.parse::<StandardGravity>("1 g").is_err());
     assert!(r.parse::<StandardGravity>("1 mg_n").is_err());
+    // str::parse, serde's reader, takes the same prefixes: none on g_n or min
+    let err = "-5 dg_n".parse::<Exact<StandardGravity>>().unwrap_err();
+    assert_eq!(err.to_string(), "not in g_n (it takes no prefix)");
+    assert!("5 mmin".parse::<Exact<units::Minute>>().is_err());
+    assert_eq!(
+        "0.005 min".parse::<Exact<units::Minute>>().ok(),
+        Some(Exact::new(1, 200))
+    );
+    assert_eq!("2 kg".parse::<Exact<Gram>>().ok(), Some(Exact::int(2000)));
     assert_eq!(r.parse::<Gram>("1 g").ok(), Some(Exact::int(1)));
     // q!'s table reads it too
     #[cfg(feature = "q")]

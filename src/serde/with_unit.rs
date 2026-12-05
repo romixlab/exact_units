@@ -7,7 +7,8 @@
 //! otherwise (a [Duty16](crate::Duty16) of 1/65535 steps, a scale with π).
 //!
 //! Read: a decimal number (`1.5`, `-2e-3`, `1_000`), then the field's unit, with or without an SI prefix (`1.5 ms`,
-//! `1500 µs` or `1500 us`, `0.0015 s`; a binary prefix too, `4 KiB`), the space optional. A ratio takes `%`, `‰`,
+//! `1500 µs` or `1500 us`, `0.0015 s`; a binary prefix too, `4 KiB`), the space optional. Only a prefix the unit
+//! takes: `5 min`, never `5 mmin`. A ratio takes `%`, `‰`,
 //! `ppm` and `ppb`, or nothing. Square and cubic metres read as `{}` writes them: `5 mm²` (10⁻⁶ m², and `5 m(m²)` is
 //! 10⁻³ m²), `5 cm³/kg`, and litres on a volume and a volume flow, `5 mL/s` as well as `5 cm³/s`. A quotient reads with
 //! a prefix on either side, as people write it, whichever spelling `{}` writes for the field: `5 µS/cm` and `5 uS/cm`,
@@ -76,7 +77,7 @@
 use crate::OutOfRange;
 use crate::exact::read_text as read_exact;
 use crate::fixed::write_number_unit;
-use crate::text::unit::{TextPrefix, UnitText, prefix_of};
+use crate::text::unit::{TextPrefix, UnitText, prefix_note, prefix_of};
 use crate::text::{Buf, Decimal};
 use crate::tree::is_ratio;
 use crate::{
@@ -296,10 +297,7 @@ impl<U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> fmt::Display for TextErro
                     "{input:?} is not a ratio: a number, or one with %, ‰, ppm or ppb"
                 )
             }
-            Kind::Unit => write!(
-                f,
-                "{input:?} is not in{unit} (with or without an SI prefix)"
-            ),
+            Kind::Unit => write!(f, "{input:?} is not in{unit} ({})", prefix_note::<U>()),
             Kind::NotWhole(below, above) => {
                 write!(f, "{input:?} is not a whole number of ")?;
                 write_step::<U, P>(f)?;

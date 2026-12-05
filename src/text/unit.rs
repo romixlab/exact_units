@@ -2,7 +2,9 @@
 //! `{}` writes it and the ways people write it.
 
 use super::{Buf, writes_as};
-use crate::tree::{den_prefixes, inside, is_ratio, moved, quotient, takes_bare_prefix, write_unit};
+use crate::tree::{
+    den_prefixes, inside, is_ratio, moved, prefix_allowed, quotient, takes_bare_prefix, write_unit,
+};
 use crate::{Prefix, Unit, UnitExpr};
 use core::fmt::{self, Write};
 use core::marker::PhantomData;
@@ -64,6 +66,16 @@ impl TextPrefix {
     }
 }
 
+/// What a unit takes, for an error that refuses text: `with or without an SI prefix`, or `it takes no prefix` for
+/// `min` and `g_n`, which take none ([prefix_allowed]).
+pub(crate) fn prefix_note<U: Unit>() -> &'static str {
+    if prefix_allowed(Prefix::Milli, &U::EXPR) || prefix_allowed(Prefix::Kilo, &U::EXPR) {
+        "with or without an SI prefix"
+    } else {
+        "it takes no prefix"
+    }
+}
+
 /// The prefix the unit text `t` puts on `U`: `ms` on `s` is milli, `s` none, `kg` on `m` none at all.
 pub(crate) fn prefix_of<U: Unit>(t: &str) -> Option<TextPrefix> {
     let unit = UnitText::<U>(PhantomData);
@@ -85,6 +97,16 @@ pub(crate) fn prefix_of<U: Unit>(t: &str) -> Option<TextPrefix> {
     if spelled(t) {
         return Some(TextPrefix::UNIT);
     }
+    // `p` and then `rest` is `U`: a prefix the unit takes, by the rule Display and the Registry follow (no `mmin`, no
+    // `dg_n`); on an alias, one word, the prefixes its names allow (`knit`, never `Kinit`)
+    let spelled_with = |p: Prefix, rest: &str| {
+        if writes_as(&unit, rest) {
+            prefix_allowed(p, &U::EXPR)
+        } else {
+            matches!(U::EXPR, UnitExpr::Named(def)
+                if def.names.aliases().any(|a| a == rest) && def.names.prefixes.allows(p))
+        }
+    };
     let found = moved_of::<U>(t)
         .or_else(|| quotient_of::<U>(t))
         .or_else(|| nameless_of::<U>(t));
@@ -112,13 +134,13 @@ pub(crate) fn prefix_of<U: Unit>(t: &str) -> Option<TextPrefix> {
         } else {
             rest.strip_prefix('(').and_then(|r| r.strip_suffix(')'))
         };
-        if rest.is_some_and(spelled) {
+        if rest.is_some_and(|r| spelled_with(p, r)) {
             return Some(TextPrefix::of(p));
         }
     }
     // micro as u, and as the Greek letter mu next to the micro sign
     let micro = t.strip_prefix('u').or_else(|| t.strip_prefix('\u{3bc}'));
-    if named && micro.is_some_and(spelled) {
+    if named && micro.is_some_and(|r| spelled_with(Prefix::Micro, r)) {
         return Some(TextPrefix::of(Prefix::Micro));
     }
     None

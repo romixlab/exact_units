@@ -3,7 +3,7 @@
 use super::{Exact, ExactNum, Fraction};
 use crate::Unit;
 use crate::text::Decimal;
-use crate::text::unit::{UnitText, prefix_of};
+use crate::text::unit::{UnitText, prefix_note, prefix_of};
 use crate::tree::is_ratio;
 use core::fmt;
 use core::marker::PhantomData;
@@ -258,7 +258,7 @@ impl<U: Unit> fmt::Display for ParseExactError<U> {
             Kind::Unit if is_ratio(&U::EXPR) => {
                 f.write_str("not a ratio: a number, or one with %, ‰, ppm or ppb")
             }
-            Kind::Unit => write!(f, "not in{unit} (with or without an SI prefix)"),
+            Kind::Unit => write!(f, "not in{unit} ({})", prefix_note::<U>()),
             Kind::Fit => f.write_str("a number past what a fraction of u128s holds exactly"),
             Kind::Zero => f.write_str("a fraction over 0"),
             Kind::Huge => f.write_str(HUGE),
@@ -273,7 +273,8 @@ impl<U: Unit, R: ExactNum> FromStr for Exact<U, R> {
     type Err = ParseExactError<U>;
 
     /// A number as [Fraction] reads it, then the unit with or without an SI or binary prefix, the space optional:
-    /// `24 MHz`, `79.99998046875 MHz`, `1000/3 kHz`, `333.[3]kHz`; on a ratio `%`, `‰`, `ppm`, `ppb` or nothing.
+    /// `24 MHz`, `79.99998046875 MHz`, `1000/3 kHz`, `333.[3]kHz`; on a ratio `%`, `‰`, `ppm`, `ppb` or nothing. Only
+    /// a prefix the unit takes, as the [Registry](crate::Registry) reads it: `5 mmin` and `5 dg_n` are refused.
     /// The units and spellings `serde::with_unit` reads for a `Fixed` of `U`.
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         read::<U, R>(s).map_err(ParseExactError::new)

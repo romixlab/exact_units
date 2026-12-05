@@ -1329,6 +1329,45 @@ fn display_reads_back_in_every_prefix() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// `str::parse` reads a prefix on `M`'s `symbol` only where the [Registry](exact_units::Registry) does: one rule,
+/// so it never reads `5 mmin` or `5 dg_n`. The Registry reads more (other markers' symbols, `kcal_IT` as 1000
+/// `cal_IT`), so only that direction is checked.
+fn parse_agrees_with_registry<M: exact_units::Unit>(symbol: &str) -> Result<(), String> {
+    use exact_units::{Exact, Registry};
+    let tables = [units::ALL, units::CUSTOMARY];
+    let r = Registry::new(&tables);
+    for p in ["", "m", "µ", "u", "d", "c", "k", "M", "G", "n", "Ki", "Mi"] {
+        let text = format!("3 {p}{symbol}");
+        let parsed = text.parse::<Exact<M>>().ok();
+        let read = r.parse::<M>(&text).ok();
+        if parsed.is_some() && parsed != read {
+            return Err(format!(
+                "{text:?}: str::parse {parsed:?}, Registry {read:?}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Every marker of the table reads no prefix through `str::parse` (serde's reader) that the
+/// [Registry](exact_units::Registry) refuses.
+#[test]
+fn parse_takes_no_prefix_the_registry_refuses() {
+    let g = generate();
+    let mut wrong: Vec<String> = Vec::new();
+    // a ratio's %, ‰, ppm and ppb aren't the Registry's yet (IO-10)
+    for s in g
+        .units
+        .iter()
+        .filter(|s| s.marker != "Ratio" && s.pow10 == 0)
+    {
+        if let Err(e) = by_marker!(s.marker.as_str(), parse_agrees_with_registry(&s.symbol)) {
+            wrong.push(format!("{}: {e}", s.marker));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// A unit's long name and plural read as text through the [Registry](exact_units::Registry), as its symbol does:
 /// `3 inches` is 3 `Inch`.
 #[test]
