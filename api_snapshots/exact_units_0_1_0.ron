@@ -1,7 +1,7 @@
 // exact_units 0.1.0 traits and types, saved by `ww api save`.
 // Do not edit, bump the crate version and save a new snapshot instead.
-// shrink_wrap sha256: 4a17602ac1eeabd1cd21fd28ca7537e6b171e2f94472f69664873dc79068274b
-(magic: 2837124336, ww_self_version: (major: 0, minor: 4, patch: 0), root: (docs: [
+// shrink_wrap sha256: 14df11f314dcee65da3017b58a5fdecdd01a7a39aea656e6363c978d637ff0f3
+(magic: 2837124336, ww_self_version: (major: 0, minor: 7, patch: 0), root: (docs: [
     "Units of measure fixed at compile time, exact: a number with its unit, scale and storage in the type, on the wire",
     "exactly the number.",
     "",
@@ -9450,6 +9450,25 @@
     ], bases: []), quantity: None, scale: (pow10: -16, pow2: 12, primes: [
         (3, 8),
         (127, 4),
+    ]), provenance: Defined))))))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "Acceleration in standard gravity, g_n: 9.80665 m/s² exactly, the standard acceleration of free fall the 3rd",
+        "CGPM (1901) defined. A robot\'s 0.5 g of lateral acceleration is `Fixed<StandardGravity, Deci, T>::new(5)`,",
+        "an [Acceleration] by `convert`. The symbol is the CGPM\'s g_n, never a bare \"g\", which is [Gram]\'s, and it",
+        "takes no prefix: \"mg\" is a milligram.",
+    ], ident: "StandardGravity", generics: [], fields: Unit, sparse: false, path: Some([
+        "units",
+    ]), instance_of: None, extra: Some((transparent: false, marker: Some(Unit((id: (crate_name: "exact_units", name: "StandardGravity"), names: (symbol: "g_n", ascii: None, long: "standard gravity", plural: "standard gravities", aliases: "", ucum: Some("[g]"), prefixes: r#None), dim: (system: (crate_name: "exact_units", name: "Si"), exps: [
+        (halves: -4),
+        (halves: 2),
+        (halves: 0),
+        (halves: 0),
+        (halves: 0),
+        (halves: 0),
+        (halves: 0),
+    ], bases: []), quantity: None, scale: (pow10: -8, pow2: -2, primes: [
+        (7, 2),
+        (28019, 2),
     ]), provenance: Defined))))))), crate_idx: 0),
     InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
         "A count of steps, step: of a plan, a procedure, an update; a stepper motor\'s steps.",

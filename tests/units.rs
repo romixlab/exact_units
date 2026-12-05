@@ -714,6 +714,76 @@ fn data_rates() {
     );
 }
 
+/// Standard gravity (UNIT-20) is an acceleration of exactly 9.80665 m/s²: one quantity with m/s², exact both ways,
+/// written "g_n" with no prefix, and never read from the gram's "g".
+#[test]
+fn standard_gravity() {
+    use exact_units::prefix::{Centi, Deci, Micro, One};
+    use exact_units::{Exact, Fixed, Magnitude, PrefixPolicy, Registry, UnitExpr};
+    use units::{Acceleration, Gram, StandardGravity};
+
+    assert_eq!(<StandardGravity as Unit>::DIM, <Acceleration as Unit>::DIM);
+    assert_eq!(
+        <StandardGravity as Unit>::QUANTITY,
+        <Acceleration as Unit>::QUANTITY
+    );
+    assert_eq!(
+        <StandardGravity as Unit>::EXPR.magnitude(),
+        Some(Magnitude::ratio(980_665, 100_000))
+    );
+
+    // 1 g_n is 9 806 650 µm/s², and back; 0.5 g_n is 4.903325 m/s²
+    assert_eq!(
+        Fixed::<StandardGravity, One, u32>::new(1).convert::<Acceleration, Micro, u32>(),
+        Some(Fixed::new(9_806_650))
+    );
+    assert_eq!(
+        Fixed::<Acceleration, Micro, u32>::new(29_419_950).convert::<StandardGravity, One, u8>(),
+        Some(Fixed::new(3))
+    );
+    let lateral = Fixed::<StandardGravity, Deci, i32>::new(-5);
+    let si: Fixed<Acceleration, Micro, i32> = lateral.convert().expect("0.5 g_n is whole in µm/s²");
+    assert_eq!(si.get(), -4_903_325);
+    assert_eq!(si.convert::<StandardGravity, Deci, i32>(), Some(lateral));
+    // 9.81 m/s² is no whole number of 0.1 g_n: refused, never rounded to 1 g_n
+    assert_eq!(
+        Fixed::<Acceleration, Centi, u16>::new(981).convert::<StandardGravity, Deci, u16>(),
+        None
+    );
+
+    assert_eq!(
+        Fixed::<StandardGravity, One, u8>::new(2).to_string(),
+        "2 g_n"
+    );
+    let Some(UnitExpr::Named(def)) = units::by_name("StandardGravity") else {
+        panic!("StandardGravity is no named unit")
+    };
+    assert!(units::ALL.contains(&&UnitExpr::Named(def)));
+    assert_eq!(def.names.symbol, "g_n");
+    assert_eq!(def.names.ucum, Some("[g]"));
+    assert_eq!(def.names.prefixes, PrefixPolicy::None);
+
+    let tables = [units::ALL];
+    let r = Registry::new(&tables);
+    assert_eq!(
+        r.parse::<StandardGravity>("3 g_n").ok(),
+        Some(Exact::int(3))
+    );
+    assert_eq!(
+        r.parse::<StandardGravity>("2 standard gravities").ok(),
+        Some(Exact::int(2))
+    );
+    assert!(r.parse::<StandardGravity>("1 g").is_err());
+    assert!(r.parse::<StandardGravity>("1 mg_n").is_err());
+    assert_eq!(r.parse::<Gram>("1 g").ok(), Some(Exact::int(1)));
+    // q!'s table reads it too
+    #[cfg(feature = "q")]
+    assert_eq!(
+        exact_units::exact!(0.5 g_n),
+        Exact::<StandardGravity>::new(1, 2)
+    );
+}
+
 /// Every counted marker is a base of its own: no two of them are one dimension, none is a number, and each prints its
 /// own symbol.
 #[test]

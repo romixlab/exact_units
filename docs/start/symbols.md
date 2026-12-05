@@ -108,6 +108,7 @@ The symbols `q!` reads as a unit marker, and the feature each needs. `%`, `‰`,
 | `filter` | `Filter` | `counting` | none |
 | `frame` | `Frame` | `counting` | none |
 | `g` | `Gram` | `mechanical` | SI |
+| `g_n` | `StandardGravity` | `mechanical` | none |
 | `gon` | `Gon` | `customary` | none |
 | `gr` | `Grain` | `customary` | none |
 | `h` | `Hour` | `time` | none |

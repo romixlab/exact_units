@@ -240,6 +240,13 @@ crate::unit! {
     #[cfg(feature = "mechanical")]
     pub struct Acceleration = "m/s²" (long "metre per second squared" plural "metres per second squared", ucum "m/s2"), [m 1, s -2];
 
+    /// Acceleration in standard gravity, g_n: 9.80665 m/s² exactly, the standard acceleration of free fall the 3rd
+    /// CGPM (1901) defined. A robot's 0.5 g of lateral acceleration is `Fixed<StandardGravity, Deci, T>::new(5)`,
+    /// an [Acceleration] by `convert`. The symbol is the CGPM's g_n, never a bare "g", which is [Gram]'s, and it
+    /// takes no prefix: "mg" is a milligram.
+    #[cfg(feature = "mechanical")]
+    pub struct StandardGravity = "g_n" (long "standard gravity" plural "standard gravities", ucum "[g]", prefixes none), [m 1, s -2], Exact(196133 / 1, pow10 -4, pow2 -1);
+
     /// Jerk in meters per second cubed, m/s³.
     #[cfg(feature = "mechanical")]
     pub struct Jerk = "m/s³" (ucum "m/s3"), [m 1, s -3];

@@ -2,6 +2,7 @@
 
 ### 🚀 Features
 
+- `units::StandardGravity` (UNIT-20): standard gravity, symbol `g_n`, exactly 9.80665 m/s², an acceleration without prefixes.
 - API snapshots live in `api_snapshots/`, saved by `ww api save`; `just lint` runs `just api-check`.
 - Book footer: the build stamp and its age (reader's clock) come from the vhrd_zensical kit (`vz stamp`, pinned 0.2.1 from PyPI in `pyproject.toml`), replacing `spl book stamp`.
 - `origins::ALL`, `types::ALIASES`, `types::WRAPPERS` and `types::UNIT_FORMS`: the origin, alias and wrapper names as tables (IO-17).

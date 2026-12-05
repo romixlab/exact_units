@@ -69,6 +69,7 @@ pub(crate) static UNITS: &[Entry] = &[
     Entry { symbol: "filter", marker: "units::Filter", group: "counting", prefixes: Prefixes::None, pow10: 0 },
     Entry { symbol: "frame", marker: "units::Frame", group: "counting", prefixes: Prefixes::None, pow10: 0 },
     Entry { symbol: "g", marker: "units::Gram", group: "mechanical", prefixes: Prefixes::Si, pow10: 0 },
+    Entry { symbol: "g_n", marker: "units::StandardGravity", group: "mechanical", prefixes: Prefixes::None, pow10: 0 },
     Entry { symbol: "gon", marker: "units::Gon", group: "customary", prefixes: Prefixes::None, pow10: 0 },
     Entry { symbol: "gr", marker: "units::Grain", group: "customary", prefixes: Prefixes::None, pow10: 0 },
     Entry { symbol: "h", marker: "units::Hour", group: "time", prefixes: Prefixes::None, pow10: 0 },

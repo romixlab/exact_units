@@ -258,6 +258,7 @@
       "plural": "metres per second squared",
       "quantity": "acceleration",
       "related": [
+        "StandardGravity",
         "FootPerSecondSquared"
       ],
       "scale": null,
@@ -3248,7 +3249,8 @@
       "plural": null,
       "quantity": "acceleration",
       "related": [
-        "Acceleration"
+        "Acceleration",
+        "StandardGravity"
       ],
       "scale": "0.3048",
       "symbol": "ft/s²"
@@ -7670,6 +7672,19 @@
       ],
       "scale": "0.83612736",
       "symbol": "yd²"
+    },
+    "StandardGravity": {
+      "description": "Acceleration in standard gravity, g_n: 9.80665 m/s² exactly, the standard acceleration of free fall the 3rd CGPM (1901) defined.",
+      "dim": "m·s⁻²",
+      "long": "standard gravity",
+      "plural": "standard gravities",
+      "quantity": "acceleration",
+      "related": [
+        "Acceleration",
+        "FootPerSecondSquared"
+      ],
+      "scale": "9.80665",
+      "symbol": "g_n"
     },
     "Step": {
       "description": "A count of steps, step: of a plan, a procedure, an update; a stepper motor's steps.",
