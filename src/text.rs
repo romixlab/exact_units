@@ -17,8 +17,8 @@ pub(crate) struct Decimal {
 
 impl Decimal {
     /// The decimal number at the start of `s` and the text after it: `"1.5 ms"` is 1.5 and `" ms"`. An optional
-    /// sign, digits with at most one point and `_` between them, and an exponent (`e-3`) when a digit follows the
-    /// `e` (`"5eV"` is 5 and `"eV"`). `None` when `s` doesn't start with a number, or its significant digits don't
+    /// sign, digits with at most one point and `_` between them, and an exponent (`e-3`, `e−3` with U+2212) when a
+    /// digit follows the `e` (`"5eV"` is 5 and `"eV"`). `None` when `s` doesn't start with a number, or its significant digits don't
     /// fit 128 bits (trailing zeros, before or after the point, never count), or the power of ten passes `i32`.
     pub(crate) fn parse(s: &str) -> Option<(Decimal, &str)> {
         // U+2212, the typeset minus, as `-`
@@ -81,6 +81,12 @@ impl Decimal {
             if let Some(&c @ (b'-' | b'+')) = b.get(j) {
                 eneg = c == b'-';
                 j = j.saturating_add(1);
+            } else if s
+                .get(j..)
+                .is_some_and(|r| r.starts_with(crate::format::MINUS_SIGN))
+            {
+                eneg = true;
+                j = j.saturating_add(crate::format::MINUS_SIGN.len_utf8());
             }
             if let Some(b'0'..=b'9') = b.get(j) {
                 let mut x = 0i64;
@@ -241,6 +247,19 @@ mod tests {
         assert_eq!(Decimal::parse("1_000"), Some((dec(false, 1, 3), "")));
         assert_eq!(Decimal::parse("5eV"), Some((dec(false, 5, 0), "eV")));
         assert_eq!(Decimal::parse("5e+2 V"), Some((dec(false, 5, 2), " V")));
+        // U+2212 in the exponent, as `format` writes it
+        assert_eq!(
+            Decimal::parse("561e\u{2212}9"),
+            Some((dec(false, 561, -9), ""))
+        );
+        assert_eq!(
+            Decimal::parse("\u{2212}1e\u{2212}6 °"),
+            Some((dec(true, 1, -6), " °"))
+        );
+        assert_eq!(
+            Decimal::parse("5e\u{2212}V"),
+            Some((dec(false, 5, 0), "e\u{2212}V"))
+        );
         // the power of ten at the ends of i32, and refused past them rather than cut to them
         assert_eq!(
             Decimal::parse("1e-2147483648"),

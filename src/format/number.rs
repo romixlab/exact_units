@@ -233,10 +233,12 @@ pub(crate) struct Style {
     pub(crate) width: Option<(u8, Pad)>,
     /// No sign where every digit is zero: `-0.0001` to two decimals is `0.00`.
     pub(crate) unsigned_zero: bool,
+    /// The power of ten after the digits (`e−9`), 0 for none; none after a number whose digits are all zero.
+    pub(crate) exp: i32,
 }
 
-/// A number with its sign, then its unit, as one field ([pad_sign]): `digits` are its digits without the sign, the
-/// sign `style`'s minus where `neg`, `+` for the `+` flag. At a fixed width a slot for the sign and the integer digits
+/// A number with its sign, its power of ten, then its unit, as one field ([pad_sign]): `digits` are its digits
+/// without the sign, the sign `style`'s minus where `neg`, `+` for the `+` flag. At a fixed width a slot for the sign and the integer digits
 /// the width asks for come first, padded with figure spaces before the slot or zeros after it.
 pub(crate) fn write_signed(
     f: &mut fmt::Formatter<'_>,
@@ -258,8 +260,12 @@ pub(crate) fn write_signed(
         (false, _, true) => "+",
         (false, _, false) => "",
     };
+    let exp = Exponent {
+        exp: if scan.nonzero { style.exp } else { 0 },
+        minus: style.minus,
+    };
     let Some((ints, pad)) = style.width else {
-        return pad_sign(f, sign, |f| write!(f, "{digits}{unit}"));
+        return pad_sign(f, sign, |f| write!(f, "{digits}{exp}{unit}"));
     };
     let missing = usize::from(ints).saturating_sub(scan.ints);
     let slot = if sign.is_empty() { "\u{2007}" } else { sign };
@@ -275,8 +281,24 @@ pub(crate) fn write_signed(
                 f.write_char('0')?;
             }
         }
-        write!(f, "{digits}{unit}")
+        write!(f, "{digits}{exp}{unit}")
     })
+}
+
+/// A power of ten after a number's digits: `e−9` with [Minus::Sign], `e6`; nothing for 0.
+struct Exponent {
+    exp: i32,
+    minus: Minus,
+}
+
+impl fmt::Display for Exponent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match (self.exp, self.minus) {
+            (0, _) => Ok(()),
+            (e, Minus::Sign) if e < 0 => write!(f, "e\u{2212}{}", e.unsigned_abs()),
+            (e, _) => write!(f, "e{e}"),
+        }
+    }
 }
 
 /// Reads a number's digits as they are written: how many come before the point, and whether one isn't zero.

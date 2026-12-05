@@ -8,7 +8,7 @@
     feature = "angle"
 ))]
 
-use exact_units::format::{Digits, FIGURE_SPACE, Format, MINUS_SIGN, Minus, Pad};
+use exact_units::format::{Digits, FIGURE_SPACE, Format, MINUS_SIGN, Minus, NoUnit, Pad};
 use exact_units::tree::{Node, Tree};
 use exact_units::units::{
     self, Acceleration, Area, KinematicViscosity, Meter, MomentOfInertia, StandardGravity, Torque,
@@ -334,6 +334,174 @@ fn a_symbol_alone_takes_no_prefix() {
     let g = Symbol("g");
     assert_eq!(text(Format::new(), 0.0125, &g), "0.0125 g");
     assert_eq!(Format::new().prefix_for(0.0125, &g), Prefix::Unit);
-    assert_eq!(text(Format::new().prefix(Prefix::Milli), 0.0125, &g), "0.0125 g");
+    assert_eq!(
+        text(Format::new().prefix(Prefix::Milli), 0.0125, &g),
+        "0.0125 g"
+    );
     assert_eq!(text(Format::new(), 2500.0, &Symbol("rpm")), "2500 rpm");
+}
+
+/// A number alone, in the prefix, digits and width chosen for its unit, for a column under a head with the unit.
+#[test]
+fn a_number_alone_in_its_units_prefix() {
+    let column = FOUR.over(&Area::EXPR, 0.0, 5e-4);
+    assert_eq!(column.unit(&Area::EXPR).to_string(), "mm²");
+    assert_eq!(column.number(4e-4, &Area::EXPR).to_string(), "400.0");
+    assert_eq!(column.number(-7.4e-5, &Area::EXPR).to_string(), "-74.0");
+    assert_eq!(column.number(f64::NAN, &Area::EXPR).to_string(), "NaN");
+    // per value, the prefix the value would take
+    assert_eq!(FOUR.number(61.3e-6, &Volume::EXPR).to_string(), "61.30");
+    // a fixed width keeps its digits in place without the unit too
+    let s = FIGURE_SPACE;
+    let lane = FOUR.width(0, Pad::FigureSpace).over(&Area::EXPR, 0.0, 5e-4);
+    assert_eq!(
+        lane.number(5e-6, &Area::EXPR).to_string(),
+        format!("{s}{s}{s}5.0")
+    );
+    assert_eq!(
+        lane.number(5e-6, &Area::EXPR).to_string().trim(),
+        lane.value(5e-6, &Area::EXPR)
+            .to_string()
+            .trim()
+            .trim_end_matches(" mm²")
+    );
+}
+
+/// A value without a unit: plain from 0.001 to under a million, else a power of ten by thousands after its digits.
+#[test]
+fn no_unit_writes_a_power_of_ten_out_of_range() {
+    let three = Format::new()
+        .digits(Digits::significant(3))
+        .minus(Minus::Sign);
+    let t = |f: Format, x: f64| f.value(x, &NoUnit).to_string();
+    assert_eq!(t(three, 0.561_033_4), "0.561");
+    assert_eq!(t(three, 0.012_345), "0.0123");
+    assert_eq!(t(three, -4.0123e-7), "−401e−9");
+    assert_eq!(t(three, 1_234_567.0), "1.23e6");
+    assert_eq!(t(three, 999_999.0), "1.00e6", "rounds up to a million");
+    assert_eq!(t(three, 123_456.0), "123000");
+    assert_eq!(t(three, 0.0), "0.00");
+    assert_eq!(t(three, -0.0), "0.00");
+    assert_eq!(t(Format::new(), 5.61e-7), "561e-9");
+    assert_eq!(t(Format::new(), -5.61e-7), "-561e-9");
+    assert_eq!(t(three, f64::NEG_INFINITY), "−inf");
+    assert_eq!(three.exponent_for(5.61e-7, &NoUnit), -9);
+    assert_eq!(three.exponent_for(0.5, &NoUnit), 0);
+    assert_eq!(three.prefix_for(5.61e-7, &NoUnit), Prefix::Unit);
+    assert_eq!(three.unit(&NoUnit).to_string(), "");
+    // no prefix, by hand or chosen
+    assert_eq!(
+        t(Format::new().prefix(Prefix::Milli), 0.0125),
+        "0.0125",
+        "no prefix on no unit"
+    );
+    // over a range: the power of the larger end for every value, a zero without one
+    let lane = three.over(&NoUnit, -5e-7, 5e-7);
+    assert_eq!(t(lane, -4.0123e-7), "−401e−9");
+    assert_eq!(t(lane, 2e-9), "2e−9");
+    assert_eq!(t(lane, 2e-10), "0", "a zero has no power of ten");
+    assert_eq!(lane.number(-4.0123e-7, &NoUnit).to_string(), "−401e−9");
+    let wide = three.over(&NoUnit, 0.0, 25_000.0);
+    assert_eq!(t(wide, 1234.6), "1235");
+    assert_eq!(t(three.over(&NoUnit, 0.0, 2.5e6), 1_234_567.0), "1.23e6");
+    // exact: a decimal that ends takes the power of ten, a repetend none
+    let exact = |x: Fraction| Format::new().value(x, &NoUnit).to_string();
+    assert_eq!(exact(Fraction::new(561, 1_000_000_000)), "561e-9");
+    assert_eq!(
+        Format::new().exponent_for(Fraction::new(1, 3_000_000_000), &NoUnit),
+        0
+    );
+    assert_eq!(exact(Fraction::new(1, 3)), "0.[3]");
+}
+
+/// A unit that takes no prefix writes a power of ten where no prefix would put the leading digit from 0.001 to under a
+/// million, as a value without a unit does; a prefix set by hand, and a typed value's `{}`, write none.
+#[test]
+fn a_unit_without_prefixes_writes_a_power_of_ten_out_of_range() {
+    let sign = Format::new().minus(Minus::Sign);
+    let degree = units::Degree::EXPR;
+    let minute = units::Minute::EXPR;
+    assert_eq!(text(sign, 1e-6, &degree), "1e−6 °");
+    assert_eq!(text(Format::new(), 1e-6, &degree), "1e-6 °");
+    assert_eq!(text(sign, -2.5e-7, &degree), "−250e−9 °");
+    assert_eq!(text(sign, 0.0125, &degree), "0.0125 °");
+    assert_eq!(text(sign, 2.5e7, &minute), "25e6 min");
+    assert_eq!(text(sign, 0.001, &minute), "0.001 min");
+    assert_eq!(text(sign, 1e-9, &MomentOfInertia::EXPR), "1e−9 kg·m²");
+    assert_eq!(text(sign, 1e-9, &StandardGravity::EXPR), "1e−9 g_n");
+    assert_eq!(text(sign, 1e-9, &Symbol("rpm")), "1e−9 rpm");
+    // a unit with prefixes takes the prefix instead
+    assert_eq!(text(sign, 1e-9, &Meter::EXPR), "1 nm");
+    // over a range of noise: every value in the larger end's power, no long decimal
+    let noise = Format::new()
+        .digits(Digits::significant(3))
+        .minus(Minus::Sign)
+        .over(&degree, -1e-7, 1e-7);
+    assert_eq!(text(noise, -2.39e-8, &degree), "−24e−9 °");
+    assert_eq!(text(noise, 1e-7, &degree), "100e−9 °");
+    assert_eq!(text(noise, 0.0, &degree), "0 °");
+    assert_eq!(noise.unit(&degree).to_string(), "°");
+    assert_eq!(noise.exponent_for(1.0, &degree), -9);
+    // set by hand: as it is
+    let unit = Format::new().prefix(Prefix::Unit);
+    assert_eq!(text(unit, 1e-9, &minute), "0.000000001 min");
+    assert_eq!(
+        Exact::<units::Minute>::new(1, 1_000_000_000).to_string(),
+        "0.000000001 min"
+    );
+    // it reads back
+    assert_eq!(
+        read::<units::Minute>(&text(Format::new(), 1e-9, &minute)),
+        Exact::new(1, 1_000_000_000)
+    );
+    assert_eq!(
+        read::<units::Minute>(&text(sign, -2.5e-7, &minute)),
+        Exact::new(-25, 100_000_000)
+    );
+    assert_eq!(
+        read::<units::Minute>(&text(sign, 2.5e7, &minute)),
+        Exact::new(25_000_000, 1)
+    );
+}
+
+/// Over a range with a step, at least the decimals the step needs: neighbouring values read apart.
+#[test]
+fn decimals_from_a_step() {
+    let three = Format::new().digits(Digits::significant(3));
+    let t = |f: Format, x: f64| f.value(x, &NoUnit).to_string();
+    // a narrow range far from zero: its ends alone write every sample alike
+    assert_eq!(t(three.over(&NoUnit, 1000.1, 1000.3), 1000.2344), "1000");
+    let span = three.over_step(&NoUnit, 1000.1, 1000.3, 0.2);
+    assert_eq!(t(span, 1000.2344), "1000.234");
+    assert_eq!(t(span, 1000.1), "1000.100");
+    // in a unit, the prefix of the larger end
+    let volts = three.over_step(&Volt::EXPR, 1000.1, 1000.3, 0.2);
+    assert_eq!(text(volts, 1000.2344, &Volt::EXPR), "1.000234 kV");
+    // a range through zero spans its larger end: the step adds nothing
+    for (lo, hi) in [(-12.0, 12.0), (0.0, 5.0), (-5e-4, 5e-4)] {
+        assert_eq!(
+            three.over_step(&Area::EXPR, lo, hi, hi - lo),
+            three.over(&Area::EXPR, lo, hi),
+            "{lo} to {hi}"
+        );
+    }
+    // ticks a quarter apart with one digit: each reads apart from its neighbours
+    let ticks =
+        Format::new()
+            .digits(Digits::significant(1))
+            .over_step(&Meter::EXPR, 0.0, 1.0, 0.25);
+    let labels: Vec<String> = [0.0, 0.25, 0.5, 0.75, 1.0]
+        .iter()
+        .map(|&x| ticks.number(x, &Meter::EXPR).to_string())
+        .collect();
+    assert_eq!(labels, ["0.0", "0.2", "0.5", "0.8", "1.0"]);
+    // a step in a power of ten after the digits counts from it
+    let tiny = three.over_step(&NoUnit, 1.0001e-7, 1.0003e-7, 2e-12);
+    assert_eq!(t(tiny, 1.00023e-7), "100.02300e-9");
+    // other digits stay as they are
+    let two = Format::new().digits(Digits::Decimals(2));
+    assert_eq!(
+        two.over_step(&Volt::EXPR, 1000.1, 1000.3, 0.2),
+        two.over(&Volt::EXPR, 1000.1, 1000.3)
+    );
 }

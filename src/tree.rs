@@ -574,7 +574,8 @@ fn magnitude_at<'t, E: Tree<'t>>(e: &E, depth: usize) -> Option<Magnitude> {
 }
 
 /// A named unit without a symbol ([Ratio](crate::units::Ratio)), or products, quotients and powers of such
-/// (`Ratio · Ratio`, a Q15 squared): a prefix is written as %, ‰, ppm, ppb, no prefix as nothing.
+/// (`Ratio · Ratio`, a Q15 squared): a prefix is written as %, ‰, ppm, ppb, no prefix as nothing. A unit without a
+/// symbol or names ([NoUnit](crate::format::NoUnit)) is no ratio: it takes no prefix.
 pub fn is_ratio<'t, E: Tree<'t>>(e: &E) -> bool {
     ratio_at(e, 0)
 }
@@ -588,7 +589,7 @@ fn ratio_at<'t, E: Tree<'t>>(e: &E, depth: usize) -> bool {
         return false;
     }
     match e.node() {
-        Some(Node::Named { symbol, .. }) => symbol.is_empty(),
+        Some(Node::Named { symbol, names, .. }) => symbol.is_empty() && names.is_some(),
         Some(Node::Mul(a, b) | Node::Div(a, b)) => {
             ratio_at(&a, depth + 1) && ratio_at(&b, depth + 1)
         }
@@ -1108,7 +1109,7 @@ pub fn write_unit<'t, E: Tree<'t>>(
         write!(f, "{prefix}")?;
         return write_unit(Prefix::Unit, unit, f);
     }
-    if is_ratio(unit) {
+    if is_ratio(unit) || no_symbol(unit) {
         return match prefix {
             Prefix::Unit => Ok(()),
             Prefix::Centi => f.write_str(" %"),
@@ -1134,6 +1135,11 @@ pub fn write_unit<'t, E: Tree<'t>>(
             f.write_str(")")
         }
     }
+}
+
+/// A named unit without a symbol: a ratio, or [NoUnit](crate::format::NoUnit), after which nothing is written.
+fn no_symbol<'t, E: Tree<'t>>(unit: &E) -> bool {
+    matches!(unit.node(), Some(Node::Named { symbol: "", .. }))
 }
 
 /// Writes a tree with one of the functions above, for `impl Display` returns.

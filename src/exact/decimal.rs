@@ -178,6 +178,13 @@ impl Expansion {
     }
 }
 
+impl Expansion {
+    /// Whether its digits end: no repetend.
+    pub(crate) fn ends(&self) -> bool {
+        self.rep.is_none()
+    }
+}
+
 impl fmt::Display for Expansion {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let digits = |from: usize, to: usize, f: &mut fmt::Formatter<'_>| {

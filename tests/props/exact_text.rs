@@ -3,13 +3,15 @@
 //! they repeat. Any string at all into `Fraction` and `Exact` (and, with `serde`, any JSON into a `with_unit`
 //! field): a refusal, or a value whose text reads back the same. With `bignum` the same of a `BigFraction` and an
 //! `Exact` of one, in the same grammar: what a `Fraction` reads a `BigFraction` reads as the same value, and a
-//! `Fraction`'s decimal is a `BigFraction`'s too. Strings, so no Kani proof; `fuzz/` runs the same
+//! `Fraction`'s decimal is a `BigFraction`'s too. What `format` writes of a `Fraction` reads back too, a power of ten
+//! after its digits included. Strings, so no Kani proof; `fuzz/` runs the same
 //! functions (target `exact_text`).
 #![expect(clippy::panic, reason = "a property fails by panicking")]
 
 use core::fmt::Display;
 use core::str::FromStr;
-use exact_units::units::{Hertz, Ratio, Second};
+use exact_units::format::{Format, Minus, NoUnit};
+use exact_units::units::{Hertz, Minute, Ratio, Second};
 #[cfg(feature = "bignum")]
 use exact_units::{BigExact, BigFraction};
 use exact_units::{Exact, Fraction, Prefix, Unit};
@@ -118,6 +120,27 @@ pub(crate) fn written(x: Fraction) {
     exact(Exact::<Hertz>::of(x));
     exact(Exact::<Second>::of(x));
     exact(Exact::<Ratio>::of(x));
+    formatted(x);
+}
+
+/// What `format` writes of `x`, every digit, reads back as `x`: in a unit that takes prefixes, in one that takes
+/// none, where a power of ten after the digits stands for the prefix (`1e−9 min`), and without a unit.
+fn formatted(x: Fraction) {
+    for f in [Format::new(), Format::new().minus(Minus::Sign)] {
+        reads_back(
+            &Exact::<Hertz>::of(x),
+            &f.value(x, &Hertz::EXPR).to_string(),
+        );
+        reads_back(
+            &Exact::<Minute>::of(x),
+            &f.value(x, &Minute::EXPR).to_string(),
+        );
+        reads_back(
+            &Exact::<Ratio>::of(x),
+            &f.value(x, &Ratio::EXPR).to_string(),
+        );
+        reads_back(&x, &f.value(x, &NoUnit).to_string());
+    }
 }
 
 /// Any text as a `Fraction` and an `Exact`: a refusal, or a value that writes text that reads back.

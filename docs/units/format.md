@@ -61,7 +61,7 @@ A prefix binds to the unit's first factor, and that factor's power applies to th
 1. It tries the prefixes by thousands (milli, micro, kilo and the others) on the first factor, and centi on a power of the metre (`cm²`, `cm³`, `cm⁻¹`), where centi is in common use.
 2. Where both kinds fit, it takes the prefix by thousands: $7.4 \cdot 10^{-4}\,\unit{m^2}$ is `740 mm²`, not `7.4 cm²`.
 3. Where none fits, it takes the closest, and on a tie the one that writes a fraction: $0.5\,\unit{m^2}$ is `0.5 m²`, not `5000 cm²`.
-4. A first factor that takes no prefix gets none: `kg·m²` (the kilogram has one already), `g_n` and `min`.
+4. A first factor that takes no prefix gets none: `kg·m²` (the kilogram has one already), `g_n` and `min`. Nor does a unit known by its symbol alone, a `Tree` leaf without names: nothing says which prefixes it takes, and an unknown `g` written `12.5 mg` might be standard gravity.
 
 ```rust
 use exact_units::format::Format;
@@ -102,6 +102,28 @@ assert_eq!(two.value(-0.001, &Meter::EXPR).to_string(), "-1.00 mm");
 assert_eq!(format!("{:.1}", Format::new().value(0.0125, &Meter::EXPR)), "12.5 mm");
 ```
 
+## A power of ten after the digits
+
+Where no prefix puts the leading digit from 0.001 to under a million, the number gets a power of ten by thousands after its digits instead of a long decimal: `1e−6 °`, `25e6 min`. That is so for a unit that takes no prefix, for a value past the largest or smallest prefix, and for a value without a unit, `format::NoUnit`, which takes no prefix at all. `Minus::Sign` writes the minus of the exponent as U+2212 too. A value that rounds to zero gets no power of ten, and nor does a value of every digit (`Digits::All`) whose decimal repeats. A prefix set by hand writes the number as it is, without one, and so does `Exact`'s `{}`. `Format::exponent_for` says which power a value gets, 0 for none. Every reader of this crate reads the text back, U+2212 in the exponent included.
+
+```rust
+use exact_units::format::{Digits, Format, Minus, NoUnit};
+use exact_units::Prefix;
+use exact_units::units::{Degree, Minute};
+use exact_units::Unit;
+
+let f = Format::new().digits(Digits::significant(3)).minus(Minus::Sign);
+assert_eq!(f.value(0.561, &NoUnit).to_string(), "0.561");
+assert_eq!(f.value(-4.0123e-7, &NoUnit).to_string(), "−401e−9");
+assert_eq!(f.value(1_234_567.0, &NoUnit).to_string(), "1.23e6");
+assert_eq!(f.value(1e-6, &Degree::EXPR).to_string(), "1.00e−6 °");
+assert_eq!(f.value(0.0125, &Degree::EXPR).to_string(), "0.0125 °");
+assert_eq!(f.value(2.5e7, &Minute::EXPR).to_string(), "25.0e6 min");
+assert_eq!(f.exponent_for(2.5e7, &Minute::EXPR), 6);
+// a prefix set by hand: the number as it is
+assert_eq!(f.prefix(Prefix::Unit).value(2.5e7, &Minute::EXPR).to_string(), "25000000 min");
+```
+
 ## One prefix for a range
 
 An axis, a lane of a plot or a column of a table shows many values, and they read best in one prefix with the same number of decimals. `Format::over` fixes both from the ends of the range. The prefix comes from the end of the larger magnitude, and `Significant` digits become the decimals that this end has. Every value is then written alike, small ones too.
@@ -116,6 +138,38 @@ assert_eq!(lane.value(0.7, &Speed::EXPR).to_string(), "700 mm/s");
 assert_eq!(lane.value(0.0012, &Speed::EXPR).to_string(), "1 mm/s");
 // the unit alone, for the axis title
 assert_eq!(lane.unit(&Speed::EXPR).to_string(), "mm/s");
+```
+
+A range that needs a power of ten after its digits fixes it from the same end, so every value of a lane has the same: a lane of noise from $-10^{-7}$ to $10^{-7}$ degrees writes `−24e−9 °` and `100e−9 °`, and a zero as `0 °`.
+
+### A number alone
+
+`Format::number` writes the number as `Format::value` does, in the same prefix, digits, width and power of ten, without the unit: the tick labels of an axis whose title carries the unit, or a column under a head that does (`Format::unit`).
+
+```rust
+use exact_units::format::{Digits, Format};
+use exact_units::units::Area;
+use exact_units::Unit;
+
+let column = Format::new().digits(Digits::significant(3)).over(&Area::EXPR, 0.0, 5e-4);
+assert_eq!(column.unit(&Area::EXPR).to_string(), "mm²");
+assert_eq!(column.number(4e-4, &Area::EXPR).to_string(), "400");
+assert_eq!(column.number(7.4e-5, &Area::EXPR).to_string(), "74");
+```
+
+### Decimals from a step
+
+The ends of a narrow range far from zero give few decimals: from 1000.1 to 1000.3 with 3 significant digits, every value reads `1000`. `Format::over_step` takes a step as well, the distance between values that must read apart, and gives at least the decimals that write the step to the same number of significant digits. With the span `hi − lo` as the step, the values of the range read apart (`1000.234`); with the step between an axis's ticks and one digit, each tick reads apart from its neighbours. For a range through zero, the span adds nothing to what its ends give. `Decimals` and `All` stay as they are.
+
+```rust
+use exact_units::format::{Digits, Format, NoUnit};
+
+let three = Format::new().digits(Digits::significant(3));
+let span = three.over_step(&NoUnit, 1000.1, 1000.3, 0.2);
+assert_eq!(span.value(1000.2344, &NoUnit).to_string(), "1000.234");
+let ticks = Format::new().digits(Digits::significant(1)).over_step(&NoUnit, 0.0, 1.0, 0.25);
+assert_eq!(ticks.number(0.25, &NoUnit).to_string(), "0.2");
+assert_eq!(ticks.number(0.75, &NoUnit).to_string(), "0.8");
 ```
 
 ## Columns whose digits stay in place

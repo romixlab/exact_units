@@ -21,8 +21,8 @@
 
 use crate::exact::decimal::{Expansion, write_fraction};
 use crate::exact::{decade_of, value_in};
-use crate::tree::{Tree, is_ratio, prefix_allowed, write_unit};
-use crate::{Fraction, Prefix, Rounding};
+use crate::tree::{Node, Tree, is_ratio, prefix_allowed, write_unit};
+use crate::{Dim, Fraction, Magnitude, Prefix, Rounding};
 use core::fmt::{self, Write as _};
 use core::num::NonZeroU8;
 
@@ -92,6 +92,9 @@ pub struct Format {
     digits: Digits,
     minus: Minus,
     prefix: Option<Prefix>,
+    /// The power of ten after the digits, fixed by [over](Self::over); `None` where the prefix is chosen per value,
+    /// and the power with it, or set by hand, which writes none.
+    exp: Option<i32>,
     width: Option<(u8, Pad)>,
     /// Any prefix the unit takes, in parentheses too (`m(m²)`), as a typed value's `in_prefix` writes it.
     any_prefix: bool,
@@ -111,6 +114,7 @@ impl Format {
             digits: Digits::All,
             minus: Minus::Hyphen,
             prefix: None,
+            exp: None,
             width: None,
             any_prefix: false,
         }
@@ -135,6 +139,7 @@ impl Format {
     pub const fn prefix(self, prefix: Prefix) -> Self {
         Format {
             prefix: Some(prefix),
+            exp: None,
             ..self
         }
     }
@@ -144,6 +149,7 @@ impl Format {
     pub(crate) const fn any_prefix(self, prefix: Prefix) -> Self {
         Format {
             prefix: Some(prefix),
+            exp: None,
             any_prefix: true,
             ..self
         }
@@ -162,8 +168,9 @@ impl Format {
 
     /// This format fixed for every value from `lo` to `hi` of `unit`, for an axis or a column. The prefix is chosen
     /// from the end of the larger magnitude (unless one is set), [Digits::Significant] becomes the decimals that end
-    /// has, and a fixed width ([width](Self::width)) takes the integer digits of that end. Every value is then
-    /// written alike.
+    /// has, and a fixed width ([width](Self::width)) takes the integer digits of that end. Where that end needs a
+    /// power of ten after its digits ([exponent_for](Self::exponent_for)), every value takes the same one. Every value
+    /// is then written alike.
     ///
     /// ```
     /// # #[cfg(feature = "mechanical")] {
@@ -187,26 +194,68 @@ impl Format {
         lo: impl Into<Value>,
         hi: impl Into<Value>,
     ) -> Self {
-        let decade = [lo.into(), hi.into()]
-            .iter()
-            .filter_map(|v| v.decade(self.digits))
-            .max();
+        self.fix(unit, [lo.into(), hi.into()], None)
+    }
+
+    /// [over](Self::over), with at least the decimals that [Digits::Significant] gives `step` in the prefix: the
+    /// distance between neighbouring values, so that each reads apart from the next. With the span `hi - lo` as the
+    /// step, every value of a narrow range far from zero reads apart: from 1000.1 to 1000.3 with 3 digits the ends
+    /// alone give `1000` for each, the span `1000.100`. With the step between an axis's ticks and one digit, each tick
+    /// reads apart from its neighbours. Other digits are those of [over](Self::over).
+    ///
+    /// ```
+    /// use exact_units::format::{Digits, Format, NoUnit};
+    ///
+    /// let three = Format::new().digits(Digits::significant(3));
+    /// assert_eq!(three.over(&NoUnit, 1000.1, 1000.3).value(1000.2344, &NoUnit).to_string(), "1000");
+    /// let span = three.over_step(&NoUnit, 1000.1, 1000.3, 0.2);
+    /// assert_eq!(span.value(1000.2344, &NoUnit).to_string(), "1000.234");
+    /// ```
+    #[must_use]
+    pub fn over_step<'t, E: Tree<'t>>(
+        self,
+        unit: &E,
+        lo: impl Into<Value>,
+        hi: impl Into<Value>,
+        step: impl Into<Value>,
+    ) -> Self {
+        self.fix(unit, [lo.into(), hi.into()], Some(step.into()))
+    }
+
+    /// [over](Self::over) and [over_step](Self::over_step).
+    fn fix<'t, E: Tree<'t>>(self, unit: &E, ends: [Value; 2], step: Option<Value>) -> Self {
+        let decade = ends.iter().filter_map(|v| v.decade(self.digits)).max();
         let prefix = match self.prefix {
             Some(p) => self.fit(p, unit),
             None => choose::choose(unit, decade),
         };
+        let k = prefix.pow10().map(i32::from);
         // the power of ten of the larger end's leading digit, in the prefix; a range of zeros as values near 1
-        let lead = match (decade, prefix.pow10()) {
-            (Some(e), Some(k)) => Some(e.saturating_sub(i32::from(k))),
+        let lead = match (decade, k) {
+            (Some(e), Some(k)) => Some(e.saturating_sub(k)),
             (None, _) => Some(0),
             (Some(_), None) => None,
         };
+        let exp = match (self.prefix, lead) {
+            (None, Some(lead)) => exponent(lead),
+            _ => 0,
+        };
+        // the same, after the power of ten the digits are written with
+        let shown = |e: i32| k.map(|k| e.saturating_sub(k).saturating_sub(exp));
+        let lead = lead.map(|lead| lead.saturating_sub(exp));
         let digits = match (self.digits, lead) {
             (Digits::Significant(s), Some(lead)) => {
-                let d = i32::from(s.get())
-                    .saturating_sub(1)
-                    .saturating_sub(lead)
-                    .max(0);
+                let decimals = |lead: i32| {
+                    i32::from(s.get())
+                        .saturating_sub(1)
+                        .saturating_sub(lead)
+                        .max(0)
+                };
+                let by_step = step
+                    .and_then(|v| v.decade(Digits::All))
+                    .and_then(shown)
+                    .map_or(0, decimals);
+                let d = decimals(lead).max(by_step);
                 Digits::Decimals(u8::try_from(d).unwrap_or(u8::MAX))
             }
             (d, _) => d,
@@ -220,6 +269,7 @@ impl Format {
         Format {
             digits,
             prefix: Some(prefix),
+            exp: Some(exp),
             width,
             ..self
         }
@@ -230,7 +280,30 @@ impl Format {
     /// [Exact::auto_prefix](crate::Exact::auto_prefix) chooses.
     #[must_use]
     pub fn prefix_for<'t, E: Tree<'t>>(&self, x: impl Into<Value>, unit: &E) -> Prefix {
-        self.resolve(x.into(), self.digits, unit).0
+        self.resolve(x.into(), self.digits, unit).prefix
+    }
+
+    /// The power of ten [value](Self::value) writes after the digits of `x` of `unit`, 0 for none: −9 for `561e−9`.
+    /// A number whose leading digit, in the prefix chosen, lies from 0.001 to under a million is written as it is;
+    /// any other takes the power of ten by thousands that puts that digit from 1 to 999. A prefix set by hand
+    /// ([prefix](Self::prefix)) writes none, and nor does a repeating decimal or a fraction, which would not read
+    /// back with one.
+    ///
+    /// ```
+    /// # #[cfg(feature = "angle")] {
+    /// use exact_units::format::{Format, Minus, NoUnit};
+    /// use exact_units::{Unit, units::Degree};
+    ///
+    /// let f = Format::new().minus(Minus::Sign);
+    /// assert_eq!(f.exponent_for(5.61e-7, &NoUnit), -9);
+    /// assert_eq!(f.value(5.61e-7, &NoUnit).to_string(), "561e−9");
+    /// assert_eq!(f.value(1e-6, &Degree::EXPR).to_string(), "1e−6 °");
+    /// assert_eq!(f.value(0.0125, &Degree::EXPR).to_string(), "0.0125 °");
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn exponent_for<'t, E: Tree<'t>>(&self, x: impl Into<Value>, unit: &E) -> i32 {
+        self.resolve(x.into(), self.digits, unit).exp
     }
 
     /// `x` of `unit` written in this format: `61.30 cm³`.
@@ -239,6 +312,31 @@ impl Format {
             format: self,
             value: x.into(),
             unit,
+            with_unit: true,
+        }
+    }
+
+    /// `x` of `unit` as [value](Self::value) writes it, without the unit: the number alone, in the prefix and with
+    /// the digits and power of ten chosen for the unit. For an axis's tick labels or a column under a head that
+    /// carries the unit ([unit](Self::unit)).
+    ///
+    /// ```
+    /// # #[cfg(feature = "mechanical")] {
+    /// use exact_units::format::{Digits, Format};
+    /// use exact_units::{Unit, units::Area};
+    ///
+    /// let column = Format::new().digits(Digits::significant(3)).over(&Area::EXPR, 0.0, 5e-4);
+    /// assert_eq!(column.unit(&Area::EXPR).to_string(), "mm²");
+    /// assert_eq!(column.number(4e-4, &Area::EXPR).to_string(), "400");
+    /// assert_eq!(column.number(7.4e-5, &Area::EXPR).to_string(), "74");
+    /// # }
+    /// ```
+    pub fn number<'u, 't, E: Tree<'t>>(self, x: impl Into<Value>, unit: &'u E) -> Formatted<'u, E> {
+        Formatted {
+            format: self,
+            value: x.into(),
+            unit,
+            with_unit: false,
         }
     }
 
@@ -260,24 +358,57 @@ impl Format {
         }
     }
 
-    /// The prefix `x` is written in, the value to write in it and the power of ten that moves its point: the value
-    /// itself and the prefix's power for a power of ten, the value divided by the prefix for another scale. The unit
-    /// itself where the value has no form in the prefix.
-    fn resolve<'t, E: Tree<'t>>(&self, x: Value, digits: Digits, unit: &E) -> (Prefix, Value, i32) {
+    /// How `x` is written: its prefix, the value to write in it, the power of ten that moves its point and the one
+    /// written after its digits. For a prefix of a power of ten the value itself, moved by the prefix's power and the
+    /// one after the digits; for another scale the value divided by the prefix. The unit itself where the value has no
+    /// form in the prefix.
+    fn resolve<'t, E: Tree<'t>>(&self, x: Value, digits: Digits, unit: &E) -> Resolved {
+        let decade = x.decade(digits);
         let prefix = match self.prefix {
             Some(p) => self.fit(p, unit),
-            None => choose::choose(unit, x.decade(digits)),
+            None => choose::choose(unit, decade),
+        };
+        let plain = |prefix, x| Resolved {
+            prefix,
+            x,
+            shift: 0,
+            exp: 0,
         };
         if let Some(k) = prefix.pow10() {
-            let shift = i32::from(k).saturating_neg();
-            // every digit of an exact value: its decimal, else its fraction, in the prefix
-            let fits = |v: Fraction| {
+            let k = i32::from(k);
+            let exp = match (self.prefix, self.exp, decade) {
+                (_, Some(exp), _) => exp,
+                (None, None, Some(e)) => exponent(e.saturating_sub(k)),
+                _ => 0,
+            };
+            let at = |exp: i32| Resolved {
+                prefix,
+                x,
+                shift: k.saturating_add(exp).saturating_neg(),
+                exp,
+            };
+            let Value::Exact(v) = x else {
+                return at(exp);
+            };
+            if digits != Digits::All {
+                return at(exp);
+            }
+            // every digit of an exact value: a decimal that ends with a power of ten after it, else its decimal or
+            // its fraction in the prefix, else in the unit itself
+            let ends = |shift: i32| Expansion::of(v.abs(), shift).is_some_and(|e| e.ends());
+            let fits = |shift: i32| {
                 Expansion::of(v.abs(), shift).is_some()
                     || v.checked_mul(Fraction::pow10(shift)).is_some()
             };
-            return match x {
-                Value::Exact(v) if digits == Digits::All && !fits(v) => (Prefix::Unit, x, 0),
-                _ => (prefix, x, shift),
+            let with_exp = at(exp);
+            if exp == 0 || ends(with_exp.shift) {
+                return with_exp;
+            }
+            let without = at(0);
+            return if fits(without.shift) {
+                without
+            } else {
+                plain(Prefix::Unit, x)
             };
         }
         let scaled = match x {
@@ -285,9 +416,34 @@ impl Format {
             Value::Exact(v) => value_in(&v, prefix).map(Value::Exact),
         };
         match scaled {
-            Some(v) => (prefix, v, 0),
-            None => (Prefix::Unit, x, 0),
+            Some(v) => plain(prefix, v),
+            None => plain(Prefix::Unit, x),
         }
+    }
+}
+
+/// How a [Format] writes one value, from [Format::resolve].
+#[derive(Copy, Clone)]
+struct Resolved {
+    prefix: Prefix,
+    x: Value,
+    /// The power of ten that moves the point of `x`.
+    shift: i32,
+    /// The power of ten written after the digits.
+    exp: i32,
+}
+
+/// The powers of ten of a leading digit written without a power of ten after the digits: from 0.001 to under a
+/// million.
+const PLAIN: core::ops::RangeInclusive<i32> = -3..=5;
+
+/// The power of ten after the digits of a number whose leading digit is at `10^lead` in its prefix: 0 within [PLAIN],
+/// else the power by thousands that puts that digit from 1 to 999.
+fn exponent(lead: i32) -> i32 {
+    if PLAIN.contains(&lead) {
+        0
+    } else {
+        lead.div_euclid(3).saturating_mul(3)
     }
 }
 
@@ -301,6 +457,33 @@ pub(crate) fn writable<'t, E: Tree<'t>>(p: Prefix, unit: &E) -> Prefix {
         Prefix::Unit
     } else {
         p
+    }
+}
+
+/// No unit: a plain number, for a value that has none. It takes no prefix, and nothing follows its digits but a power
+/// of ten where [Format::exponent_for] writes one: `0.561`, `561e−9`, `1.23e6`.
+///
+/// ```
+/// use exact_units::format::{Digits, Format, Minus, NoUnit};
+///
+/// let f = Format::new().digits(Digits::significant(3)).minus(Minus::Sign);
+/// assert_eq!(f.value(0.5610334, &NoUnit).to_string(), "0.561");
+/// assert_eq!(f.value(-4.0123e-7, &NoUnit).to_string(), "−401e−9");
+/// assert_eq!(f.value(1_234_567.0, &NoUnit).to_string(), "1.23e6");
+/// ```
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NoUnit;
+
+impl<'a> Tree<'a> for NoUnit {
+    fn node(&self) -> Option<Node<'a, Self>> {
+        Some(Node::Named {
+            crate_name: None,
+            name: "",
+            symbol: "",
+            names: None,
+            dim: Some(Dim::ONE),
+            scale: Some(Magnitude::ONE),
+        })
     }
 }
 
@@ -397,12 +580,13 @@ fn rounded(x: Fraction, d: i32) -> Option<i128> {
         .round(Rounding::NearestEven)
 }
 
-/// A value written in a [Format], from [Format::value].
+/// A value written in a [Format], from [Format::value], or its number alone, from [Format::number].
 #[derive(Copy, Clone, Debug)]
 pub struct Formatted<'u, E> {
     format: Format,
     value: Value,
     unit: &'u E,
+    with_unit: bool,
 }
 
 impl<'t, E: Tree<'t>> fmt::Display for Formatted<'_, E> {
@@ -415,29 +599,38 @@ impl<'t, E: Tree<'t>> fmt::Display for Formatted<'_, E> {
             minus: self.format.minus,
             width: self.format.width,
             unsigned_zero: true,
+            exp: 0,
         };
+        let shown = |prefix| UnitShown(prefix, self.unit, self.with_unit);
         if let Value::Float(x) = self.value
             && !x.is_finite()
         {
             style.width = None;
             style.unsigned_zero = false;
             let name = if x.is_nan() { "NaN" } else { "inf" };
-            let unit = UnitShown(Prefix::Unit, self.unit);
-            return number::write_signed(f, x < 0.0, &style, &name, &unit);
+            return number::write_signed(f, x < 0.0, &style, &name, &shown(Prefix::Unit));
         }
-        let (prefix, x, shift) = self.format.resolve(self.value, digits, self.unit);
-        let abs = Abs { x, shift, digits };
-        let unit = UnitShown(prefix, self.unit);
-        number::write_signed(f, x.is_negative(), &style, &abs, &unit)
+        let r = self.format.resolve(self.value, digits, self.unit);
+        style.exp = r.exp;
+        let abs = Abs {
+            x: r.x,
+            shift: r.shift,
+            digits,
+        };
+        number::write_signed(f, r.x.is_negative(), &style, &abs, &shown(r.prefix))
     }
 }
 
-/// The unit after a number, with the space before it: [write_unit].
-struct UnitShown<'u, E>(Prefix, &'u E);
+/// The unit after a number, with the space before it ([write_unit]); nothing where it is left out.
+struct UnitShown<'u, E>(Prefix, &'u E, bool);
 
 impl<'t, E: Tree<'t>> fmt::Display for UnitShown<'_, E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_unit(self.0, self.1, f)
+        if self.2 {
+            write_unit(self.0, self.1, f)
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -451,7 +644,7 @@ pub struct UnitText<'u, E> {
 impl<'t, E: Tree<'t>> fmt::Display for UnitText<'_, E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let mut out = NoLeadingSpace { f, first: true };
-        write!(out, "{}", UnitShown(self.prefix, self.unit))
+        write!(out, "{}", UnitShown(self.prefix, self.unit, true))
     }
 }
 

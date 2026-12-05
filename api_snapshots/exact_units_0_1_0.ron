@@ -1,6 +1,6 @@
 // exact_units 0.1.0 traits and types, saved by `ww api save`.
 // Do not edit, bump the crate version and save a new snapshot instead.
-// shrink_wrap sha256: 01a49be0809954acca63910c23377b0fbb161a7b634e1ca35c27be37fd3e53c5
+// shrink_wrap sha256: ed211fdd2fbc253aa525fe97b0c303bd8d2ea91f6645a77dbe4a4956e33fc2c8
 (magic: 2837124336, ww_self_version: (major: 0, minor: 7, patch: 0), root: (docs: [
     "Units of measure fixed at compile time, exact: a number with its unit, scale and storage in the type, on the wire",
     "exactly the number.",
@@ -2179,6 +2179,21 @@
     ]), spare: [
         (low: 17, high: 255),
     ], codes: (low: 0, high: 255), nominal: None, curve: None))))))), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "No unit: a plain number, for a value that has none. It takes no prefix, and nothing follows its digits but a power",
+        "of ten where [Format::exponent_for] writes one: `0.561`, `561e−9`, `1.23e6`.",
+        "",
+        "```",
+        "use exact_units::format::{Digits, Format, Minus, NoUnit};",
+        "",
+        "let f = Format::new().digits(Digits::significant(3)).minus(Minus::Sign);",
+        "assert_eq!(f.value(0.5610334, &NoUnit).to_string(), \"0.561\");",
+        "assert_eq!(f.value(-4.0123e-7, &NoUnit).to_string(), \"−401e−9\");",
+        "assert_eq!(f.value(1_234_567.0, &NoUnit).to_string(), \"1.23e6\");",
+        "```",
+    ], ident: "NoUnit", generics: [], fields: Unit, sparse: false, path: Some([
+        "format",
+    ]), instance_of: None, extra: None)), crate_idx: 0),
     InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
         "The decibel of `q!(-3 dB)`: a gain of `10^(x/20)` for a ratio of root-power quantities, `10^(x/10)` for one of",
         "powers.",
