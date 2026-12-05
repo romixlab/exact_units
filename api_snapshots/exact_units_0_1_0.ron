@@ -1,6 +1,6 @@
 // exact_units 0.1.0 traits and types, saved by `ww api save`.
 // Do not edit, bump the crate version and save a new snapshot instead.
-// shrink_wrap sha256: 5e4f7c85b82987b6ea14518581908a56fe5d05d60a5664f91c6a9e50e4acd822
+// shrink_wrap sha256: 01a49be0809954acca63910c23377b0fbb161a7b634e1ca35c27be37fd3e53c5
 (magic: 2837124336, ww_self_version: (major: 0, minor: 7, patch: 0), root: (docs: [
     "Units of measure fixed at compile time, exact: a number with its unit, scale and storage in the type, on the wire",
     "exactly the number.",
@@ -5705,8 +5705,8 @@
     ]), provenance: Defined))))))), crate_idx: 0),
     InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
         "Density, mass density or mass concentration in kilograms per cubic meter, kg/m³ (SI Brochure, 9th ed.,",
-        "table 5); g/L is the same unit. A scale is written per litre from 10⁻¹² to 10³, `5 mg/L` for `Milli`; for",
-        "`µg/m³` spell the unit `Per<Gram, Volume>`.",
+        "table 5); g/L is the same unit. A scale is written on the gram over the cubic metre, `5 mg/m³` for `Micro`;",
+        "`5 mg/L` reads too. A value in grams per litre is a `Per<Gram, Litre>`: `5 mg/L`.",
     ], ident: "Density", generics: [], fields: Unit, sparse: false, path: Some([
         "units",
     ]), instance_of: None, extra: Some((transparent: false, marker: Some(Unit((id: (crate_name: "exact_units", name: "Density"), names: (symbol: "kg/m³", ascii: None, long: "kilogram per cubic metre", plural: "kilograms per cubic metre", aliases: "", ucum: Some("kg/m3"), prefixes: r#None), dim: (system: (crate_name: "exact_units", name: "Si"), exps: [

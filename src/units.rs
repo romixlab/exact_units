@@ -277,8 +277,8 @@ crate::unit! {
     pub struct Wavenumber = "m⁻¹" (long "reciprocal metre", ucum "m-1"), [m -1];
 
     /// Density, mass density or mass concentration in kilograms per cubic meter, kg/m³ (SI Brochure, 9th ed.,
-    /// table 5); g/L is the same unit. A scale is written per litre from 10⁻¹² to 10³, `5 mg/L` for `Milli`; for
-    /// `µg/m³` spell the unit `Per<Gram, Volume>`.
+    /// table 5); g/L is the same unit. A scale is written on the gram over the cubic metre, `5 mg/m³` for `Micro`;
+    /// `5 mg/L` reads too. A value in grams per litre is a `Per<Gram, Litre>`: `5 mg/L`.
     #[cfg(feature = "mechanical")]
     pub struct Density = "kg/m³" (long "kilogram per cubic metre" plural "kilograms per cubic metre", ucum "kg/m3"), [kg 1, m -3];
 

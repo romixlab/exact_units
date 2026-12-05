@@ -832,6 +832,7 @@ firmware that only needs units in its types builds without it; the bytes don't d
 ### ⚠️ Breaking
 
 - `Volume` and `VolumetricFlow` print in cubic metres, `5 cm³` not `5 mL` (UNIT-22); litres still read.
+- `Density` and `MolarConcentration` print per cubic metre, `5 mg/m³` not `5 µg/L` (UNIT-22); litres still read.
 - A prefix on a power or product binds to its first factor: `5 mV²`, `5 µV·A`, `5 mN·m` (UNIT-22).
 - `str::parse` and `serde::with_unit` refuse a prefix the unit doesn't take (`5 mmin`, `-5 dg_n`), as the `Registry` does.
 - Feature `shrink_wrap` takes shrink_wrap from its own repository (romixlab/shrink_wrap) instead of wire_weaver's; a build that patched the old source patches the new one.

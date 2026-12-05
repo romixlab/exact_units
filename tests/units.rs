@@ -521,7 +521,7 @@ fn prefixes_on_powered_symbols() {
         Fixed::<SpecificVolume, Kilo, u8>::new(5).to_string(),
         "5 k(m³/kg)"
     );
-    assert_eq!(Fixed::<Density, Milli, u8>::new(5).to_string(), "5 mg/L");
+    assert_eq!(Fixed::<Density, Milli, u8>::new(5).to_string(), "5 g/m³");
 }
 
 /// A unit is who declares it (UNIT-7): this test crate's `Rpm` carries the test crate's name, and another crate's

@@ -77,41 +77,41 @@ A product takes its prefix on its first factor where that factor takes one: `mN�
 
 A scale on a quotient has two sides to go to. The default is the numerator, the SI practice: `mV/m`, `MV/s`, `nV/√Hz`, and `Per<Volt, Meter>` writes the same as the marker `ElectricFieldStrength`. Some units are written another way, and `{}` follows them in this order. The first that fits decides.
 
-1. The markers `Density` and `MolarConcentration` are per litre, from $10^{-12}$ to $10^3$ in steps of $10^3$. A unit spelled another way keeps its metres, as `Per<Volume, Second>` does: `Per<Gram, Volume>` in `Micro` is the `µg/m³` of air quality.
-2. `dB` and `Np` take no prefix on a quotient. It goes into the denominator: k, c, m, µ and n on the metre, k, M and G on the hertz, m, µ and n on the second. Otherwise the scale stays on the whole unit, as `c(dB/m)`: 100 [[m]] has no prefix.
-3. Over `m` and `m²`, the denominator is `cm` or `cm²` where that leaves a prefix in steps of $10^3$ on the numerator: `µS/cm`, `kV/cm`, `mW/cm²`.
-4. $10^6$ over `m²` is `mm²`: `A/mm²`.
-5. Otherwise the numerator takes the prefix, and `g` stands for `kg` from the gram down: `g/m²`, `mg/s`.
+1. `dB` and `Np` take no prefix on a quotient. It goes into the denominator: k, c, m, µ and n on the metre, k, M and G on the hertz, m, µ and n on the second. Otherwise the scale stays on the whole unit, as `c(dB/m)`: 100 [[m]] has no prefix.
+2. Over `m` and `m²`, the denominator is `cm` or `cm²` where that leaves a prefix in steps of $10^3$ on the numerator: `µS/cm`, `kV/cm`, `mW/cm²`.
+3. $10^6$ over `m²` is `mm²`: `A/mm²`.
+4. Otherwise the numerator takes the prefix, and `g` stands for `kg` from the gram down: `g/m²`, `mg/s`, the `µg/m³` of air quality.
+
+A value keeps its unit here too: a `Density` in `Micro` is `mg/m³`, and a value in grams per litre is a `Per<Gram, Litre>`, which writes `mg/L`.
 
 | Unit | Scale | Written | Rule |
 |---|---|---|---|
-| `Density` | $10^{-3}$ | `mg/L` | 1 |
-| `Density` | $10^3$ | `kg/L` | 1 |
-| `MolarConcentration` | $10^{-3}$ | `µmol/L` | 1 |
-| `Per<Decibel, Meter>` | $10^{-3}$ | `dB/km` | 2 |
-| `Per<Decibel, Meter>` | $10^2$ | `dB/cm` | 2 |
-| `Per<Decibel, Meter>` | $10^{-2}$ | `c(dB/m)` | 2 |
-| `Per<Neper, Meter>` | $10^{-3}$ | `Np/km` | 2 |
-| `Per<Decibel, Hertz>` | $10^{-6}$ | `dB/MHz` | 2 |
-| `Conductivity` | $10^{-4}$ | `µS/cm` | 3 |
-| `Conductivity` | $10^{-1}$ | `mS/cm` | 3 |
-| `ElectricFieldStrength` | $10^5$ | `kV/cm` | 3 |
-| `HeatFluxDensity` | $10^1$ | `mW/cm²` | 3 |
-| `CurrentDensity` | $10^6$ | `A/mm²` | 4 |
-| `Conductivity` | $10^{-3}$ | `mS/m` | 5 |
-| `Per<Volt, Meter>` | $10^{-3}$ | `mV/m` | 5 |
-| `SurfaceDensity` | $10^{-3}$ | `g/m²` | 5 |
+| `Per<Decibel, Meter>` | $10^{-3}$ | `dB/km` | 1 |
+| `Per<Decibel, Meter>` | $10^2$ | `dB/cm` | 1 |
+| `Per<Decibel, Meter>` | $10^{-2}$ | `c(dB/m)` | 1 |
+| `Per<Neper, Meter>` | $10^{-3}$ | `Np/km` | 1 |
+| `Per<Decibel, Hertz>` | $10^{-6}$ | `dB/MHz` | 1 |
+| `Conductivity` | $10^{-4}$ | `µS/cm` | 2 |
+| `Conductivity` | $10^{-1}$ | `mS/cm` | 2 |
+| `ElectricFieldStrength` | $10^5$ | `kV/cm` | 2 |
+| `HeatFluxDensity` | $10^1$ | `mW/cm²` | 2 |
+| `CurrentDensity` | $10^6$ | `A/mm²` | 3 |
+| `Conductivity` | $10^{-3}$ | `mS/m` | 4 |
+| `Per<Volt, Meter>` | $10^{-3}$ | `mV/m` | 4 |
+| `SurfaceDensity` | $10^{-3}$ | `g/m²` | 4 |
+| `Density` | $10^{-6}$ | `mg/m³` | 4 |
 | `MassFlow` | $10^3$ | `k(kg/s)` | none |
 | `Momentum` | $10^{-3}$ | `m(kg·m/s)` | none |
 
 A unit with a compound numerator, a ratio on top or a numerator that isn't SI (ft, min, [[°]]) keeps its form, and so does a unit known by name only. So does a denominator of its own: `Kilometre`, `Metres100` and `Feet100` print as they are, and `{:#}` and `with_unit` write them with their datasheet's spelling, since those write a value in the bare symbol.
 
 ```rust
-use exact_units::{Fixed, prefix::{Centi, Micro, Milli, Pow10}, units::{Conductivity, Decibel, Density, ElectricFieldStrength, Gram, Meter, Per, Volt, Volume}};
+use exact_units::{Fixed, prefix::{Centi, Micro, Milli, Pow10}, units::{Conductivity, Decibel, Density, ElectricFieldStrength, Gram, Litre, Meter, Per, Volt, Volume}};
 
 assert_eq!(Fixed::<Per<Decibel, Meter>, Milli, u8>::new(5).to_string(), "5 dB/km");
 assert_eq!(Fixed::<Per<Decibel, Meter>, Centi, u8>::new(5).to_string(), "5 c(dB/m)");
-assert_eq!(Fixed::<Density, Milli, u8>::new(5).to_string(), "5 mg/L");
+assert_eq!(Fixed::<Density, Micro, u8>::new(5).to_string(), "5 mg/m³");
+assert_eq!(Fixed::<Per<Gram, Litre>, Milli, u8>::new(5).to_string(), "5 mg/L");
 assert_eq!(Fixed::<Per<Gram, Volume>, Micro, u8>::new(5).to_string(), "5 µg/m³");
 assert_eq!(Fixed::<Conductivity, Pow10<-4>, u8>::new(5).to_string(), "5 µS/cm");
 assert_eq!(Fixed::<ElectricFieldStrength, Pow10<5>, u8>::new(5).to_string(), "5 kV/cm");
@@ -120,7 +120,7 @@ assert_eq!(Fixed::<Per<Volt, Meter>, Milli, u8>::new(5).to_string(), "5 mV/m");
 
 ### The text alone
 
-This is the text alone. The type, equality, conversion, the wire and serde's numbers don't change. `serde::with_unit` reads every spelling here, and the older ones too: `m(dB/m)`, `·10⁻⁴ S/m`, `dS/m`, `µ(V·A)`, and litres on the markers `Volume` and `VolumetricFlow` (`5 mL`, `5 L/s`). A quotient reads in any spelling people use, whichever one the field writes, so a `Density` takes `5 mg/L`, `5 g/m³` and `5 mg/mL`, and a `Conductivity` takes `5 uS/cm`.
+This is the text alone. The type, equality, conversion, the wire and serde's numbers don't change. `serde::with_unit` reads every spelling here, and the older ones too: `m(dB/m)`, `·10⁻⁴ S/m`, `dS/m`, `µ(V·A)`, and litres on the markers `Volume`, `VolumetricFlow`, `Density` and `MolarConcentration` (`5 mL`, `5 L/s`, `5 mg/L`). A quotient reads in any spelling people use, whichever one the field writes, so a `Density` takes `5 mg/L`, `5 g/m³` and `5 mg/mL`, and a `Conductivity` takes `5 uS/cm`.
 
 ## `{:e}`: scientific notation
 

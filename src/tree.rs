@@ -895,15 +895,13 @@ fn engineering(a: i8) -> Option<&'static str> {
 /// A power of ten on a quotient, as people write it. The first of these that fits; the book's "Prefixes on quotients"
 /// has the table of cases.
 ///
-/// 1. The markers `Density` and `MolarConcentration` are per litre: `mg/L`, `µmol/L`, `kg/L`. As with `L/s`, a unit
-///    spelled another way keeps its metres.
-/// 2. `dB` and `Np` take no prefix on a quotient, it goes into the denominator ([den_prefixes]): `dB/km`, `Np/km`,
+/// 1. `dB` and `Np` take no prefix on a quotient, it goes into the denominator ([den_prefixes]): `dB/km`, `Np/km`,
 ///    `dB/MHz`, `dB/ms`. `dB/100 m` has no prefix, so 10⁻² keeps its form.
-/// 3. Over `m` and `m²`, `cm` or `cm²` where that leaves an engineering prefix on the numerator: `µS/cm`, `kV/cm`,
+/// 2. Over `m` and `m²`, `cm` or `cm²` where that leaves an engineering prefix on the numerator: `µS/cm`, `kV/cm`,
 ///    `mW/cm²`.
-/// 4. 10⁶ over `m²` is `mm²`: `A/mm²`.
-/// 5. The numerator takes the prefix: `mV/m`, `nV/√Hz`, `kB/s`, and `g` stands for `kg` from `g/m²` down to `ng/s`.
-/// 6. A binary prefix goes on a numerator that takes it, and only there: `KiB/s`, `Mibit/s`.
+/// 3. 10⁶ over `m²` is `mm²`: `A/mm²`.
+/// 4. The numerator takes the prefix: `mV/m`, `nV/√Hz`, `kB/s`, and `g` stands for `kg` from `g/m³` down to `ng/s`.
+/// 5. A binary prefix goes on a numerator that takes it, and only there: `KiB/s`, `Mibit/s`.
 ///
 /// `None` otherwise, for a prefix the numerator doesn't take, and for a marker where rule 5 is what [write_unit]
 /// writes anyway.
@@ -917,9 +915,6 @@ fn on_quotient<'t, E: Tree<'t>>(prefix: Prefix, unit: &E) -> Option<Moved<'t>> {
     };
     if k == 0 {
         return None;
-    }
-    if let Some(m) = per_litre(k, &q) {
-        return Some(m);
     }
     if is_level(q.num) {
         let den = q.den?;
@@ -962,19 +957,6 @@ fn on_quotient<'t, E: Tree<'t>>(prefix: Prefix, unit: &E) -> Option<Moved<'t>> {
     }
     (q.marker.is_empty() && q.num != "kg" && prefix.is_named() && numerator_takes)
         .then_some(Moved::Inside(prefix))
-}
-
-/// `Density` and `MolarConcentration` per litre, 10⁻¹² up to 10³ on the marker in steps of 10³.
-fn per_litre<'t>(k: i8, q: &Quotient<'_>) -> Option<Moved<'t>> {
-    let (num, shift) = match (q.marker, q.num, q.den) {
-        ("Density", "kg", Some("m³")) => ("g", 0),
-        ("MolarConcentration", "mol", Some("m³")) => ("mol", -3),
-        _ => return None,
-    };
-    let head = (-12..=3)
-        .contains(&k)
-        .then(|| engineering(k.checked_add(shift)?))??;
-    Some(Moved::Quotient(head, num, "", "L"))
 }
 
 /// The first factor of a unit when it has a power other than 1: [powered].
@@ -1102,7 +1084,7 @@ fn same_at<'s, 't, A: Tree<'s>, B: Tree<'t>>(a: &A, b: &B, depth: usize) -> bool
 /// ` k(N·m/(rad/s))` for a compound unit, ` mN·m` for a product whose first factor takes the prefix. A power of ten on
 /// a unit with a power goes inside where people write it so: ` mm²` for `Micro` on m², ` cm³` and
 /// ` cm³/kg` for `Micro` on m³ and m³/kg, ` mV²` for `Micro` on V². A scale on a quotient goes where people write it:
-/// ` dB/km`, ` mg/L`, ` µS/cm`.
+/// ` dB/km`, ` mg/m³`, ` µS/cm`.
 pub fn write_unit<'t, E: Tree<'t>>(
     prefix: Prefix,
     unit: &E,

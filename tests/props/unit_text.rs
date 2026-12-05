@@ -451,16 +451,16 @@ fn the_quotient_rules() {
         Per<Decibel, Second>, Milli, "5 m(dB/s)";
         Per<Decibel, Kilometre>, One, "5 dB/km";
         Per<Decibel, Kilometre>, Milli, "5 m(dB/km)";
-        // per litre, on the two markers
+        // a value keeps its unit: cubic metres on the two markers, the gram for the kilogram
         Density, One, "5 kg/m³";
-        Density, Milli, "5 mg/L";
-        Density, Micro, "5 µg/L";
-        Density, Nano, "5 ng/L";
-        Density, Kilo, "5 kg/L";
+        Density, Milli, "5 g/m³";
+        Density, Micro, "5 mg/m³";
+        Density, Nano, "5 µg/m³";
+        Density, Kilo, "5 k(kg/m³)";
         Density, Mega, "5 M(kg/m³)";
-        MolarConcentration, Kilo, "5 mol/L";
-        MolarConcentration, Milli, "5 µmol/L";
-        // a unit spelled another way keeps its metres
+        MolarConcentration, Kilo, "5 kmol/m³";
+        MolarConcentration, Milli, "5 mmol/m³";
+        // per litre where the unit says so
         Per<units::Gram, Volume>, Micro, "5 µg/m³";
         Per<units::Gram, units::Litre>, Milli, "5 mg/L";
         // per centimetre, where the numerator then has an engineering prefix

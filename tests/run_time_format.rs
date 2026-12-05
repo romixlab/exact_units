@@ -69,6 +69,11 @@ fn a_value_keeps_its_unit() {
     // cubic metres stay cubic metres; a value in litres takes the litre's prefixes
     assert_eq!(text(Format::new(), 61.3e-6, &Volume::EXPR), "61.3 cm³");
     assert_eq!(text(Format::new(), 0.0613, &units::Litre::EXPR), "61.3 mL");
+    // kilograms per cubic metre stay per cubic metre, the prefix on the gram; grams per litre stay per litre
+    assert_eq!(text(Format::new(), 1.2e-6, &units::Density::EXPR), "1.2 mg/m³");
+    assert_eq!(text(Format::new(), 0.5, &units::Density::EXPR), "500 g/m³");
+    type GramPerLitre = units::Per<units::Gram, units::Litre>;
+    assert_eq!(text(Format::new(), 1.2e-3, &GramPerLitre::EXPR), "1.2 mg/L");
 }
 
 #[test]

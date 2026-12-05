@@ -1740,7 +1740,7 @@ fn rescale<T: Storage>(x: Repr, scale: Magnitude) -> Option<T> {
 /// The number as stored and the prefix with the unit: `1500 µs`, `4 KiB`, `50 %`, a scale without a prefix after
 /// the number (`15·10⁻⁴ s`, `32767·1/65535`). On a unit with a power a prefix people use with the power goes inside,
 /// as [write_unit] says: `5 mm²` is a [Fixed] of `Area` in `Micro`, `5 dm³/s` of `VolumetricFlow` in `Milli`. A
-/// scale on a quotient goes where people write it: `5 dB/km`, `5 mg/L`, `5 µS/cm`. A unit that takes no such prefix
+/// scale on a quotient goes where people write it: `5 dB/km`, `5 mg/m³`, `5 µS/cm`. A unit that takes no such prefix
 /// gets none: its value is written in the unit itself, as `{:#}` writes it, so the text reads back (`0.005 min`,
 /// `-0.5 g_n`, never `5 mmin` or `-5 dg_n`).
 ///
