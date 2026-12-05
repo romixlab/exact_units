@@ -16,7 +16,7 @@
 //! number.
 
 use crate::fixed::Number;
-use crate::fixed::format::pad;
+use crate::format::number::pad;
 use crate::{
     Bounds, Fixed, FixedScale, Magnitude, MaybeNan, OutOfRange, Repr, Storage, Unbounded, Unit,
     UnitExpr, Unlimited,

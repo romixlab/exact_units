@@ -2,8 +2,8 @@
 //! the formatter's precision rounded to the nearest (a tie to even, as Rust's float formatting does), and its width,
 //! fill, alignment, `+` and `0` flags around the whole field.
 
-use super::storage::{Repr, Storage};
 use crate::Magnitude;
+use crate::fixed::storage::{Repr, Storage};
 use core::fmt;
 
 /// A number to write in decimal: `m / d` exactly, or a float.

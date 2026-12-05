@@ -69,7 +69,8 @@
 //! let _ = Complex::<Ohm, One, i32>::new(1, 2) / Complex::<Ohm, One, i32>::new(1, 2);
 //! ```
 
-use crate::fixed::{Number, Requant, check_product, format, write_prefix_unit, writes_prefix};
+use crate::fixed::{Number, Requant, check_product, write_prefix_unit, writes_prefix};
+use crate::format::number::pad;
 use crate::prefix::{Product, Quotient};
 use crate::units::{Per, Times};
 use crate::{
@@ -919,7 +920,7 @@ impl<U: Unit, P: FixedScale, T: ComplexStorage, B: Unlimited<T>> fmt::Display
         if f.alternate() || !writes_prefix::<P>(U::EXPR) {
             let (re, im) = (Number::of(self.re, P::SCALE), Number::of(self.im, P::SCALE));
             let prec = f.precision();
-            return format::pad(f, re.is_negative(), |f| {
+            return pad(f, re.is_negative(), |f| {
                 re.write_abs(prec, f)?;
                 f.write_str(if im.is_negative() { "-" } else { "+" })?;
                 im.write_abs(prec, f)?;

@@ -8,7 +8,7 @@
 
 use super::Prefix;
 use super::ratio::full_scale;
-use crate::fixed::format::pad;
+use crate::format::number::pad;
 use crate::num::Int;
 use crate::num::limbs::Limbs;
 use core::fmt;

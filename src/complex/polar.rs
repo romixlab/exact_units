@@ -40,7 +40,7 @@
 //! ```
 
 use super::Complex;
-use crate::fixed::format::pad;
+use crate::format::number::pad;
 #[cfg(any(feature = "std", feature = "libm"))]
 use crate::num::math;
 #[cfg(all(feature = "angle", any(feature = "std", feature = "libm")))]

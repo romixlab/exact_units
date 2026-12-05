@@ -35,9 +35,8 @@ pub(crate) mod runtime;
 pub(crate) use rounding::{div_i128 as round_div_i128, nearest_entry, settle as settle_i128};
 #[cfg(feature = "levels")]
 pub(crate) use rounding::{round_f64, settle_f64};
-pub(crate) mod format;
-mod storage;
-pub(crate) use format::Number;
+pub(crate) mod storage;
+pub(crate) use crate::format::number::{Number, pad};
 
 /// A value in unit `U` and prefix `P`, stored as `T`, within the bounds `B`: on the wire exactly `T`, the unit,
 /// prefix and bounds are only in the type. `shared_us: u64` becomes `shared: Fixed<Second, Micro, u64>` (or
@@ -1850,7 +1849,7 @@ pub(crate) fn write_in_unit<U: Unit, P: FixedScale, T: Storage>(
 ) -> fmt::Result {
     let x = Number::of(v, P::SCALE);
     let prec = f.precision();
-    format::pad(f, x.is_negative(), |f| {
+    pad(f, x.is_negative(), |f| {
         x.write_abs(prec, f)?;
         write_unit(Prefix::Unit, &U::EXPR, f)
     })
