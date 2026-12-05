@@ -505,3 +505,52 @@ fn decimals_from_a_step() {
         two.over(&Volt::EXPR, 1000.1, 1000.3)
     );
 }
+
+#[test]
+fn getters_after_new() {
+    let f = Format::new();
+    assert_eq!(f.digit_choice(), Digits::All);
+    assert_eq!(f.decimals(), None);
+    assert_eq!(f.fixed_prefix(), None);
+}
+
+#[test]
+fn getters_after_digits() {
+    let f = Format::new().digits(Digits::Decimals(2));
+    assert_eq!(f.digit_choice(), Digits::Decimals(2));
+    assert_eq!(f.decimals(), Some(2));
+    assert_eq!(f.fixed_prefix(), None);
+    assert_eq!(FOUR.digit_choice(), Digits::significant(4));
+    assert_eq!(FOUR.decimals(), None);
+    // a prefix set by hand is held as set, also where the unit doesn't take it
+    let by_hand = f.prefix(Prefix::Milli);
+    assert_eq!(by_hand.fixed_prefix(), Some(Prefix::Milli));
+    assert_eq!(by_hand.prefix_for(1.0, &Area::EXPR), Prefix::Unit);
+    assert_eq!(
+        by_hand.over(&Area::EXPR, 0.0, 1.0).fixed_prefix(),
+        Some(Prefix::Unit)
+    );
+}
+
+#[test]
+fn getters_after_over() {
+    let f = FOUR.over(&Volt::EXPR, 0.0, 0.05);
+    assert_eq!(f.digit_choice(), Digits::Decimals(2));
+    assert_eq!(f.decimals(), Some(2));
+    assert_eq!(f.fixed_prefix(), Some(Prefix::Milli));
+    assert_eq!(f.value(0.0125, &Volt::EXPR).to_string(), "12.50 mV");
+
+    let all = Format::new().over(&Volt::EXPR, 0.0, 0.05);
+    assert_eq!(all.digit_choice(), Digits::All);
+    assert_eq!(all.decimals(), None);
+    assert_eq!(all.fixed_prefix(), Some(Prefix::Milli));
+}
+
+#[test]
+fn getters_after_over_step() {
+    let f = FOUR.over_step(&Volt::EXPR, 0.0, 0.05, 2e-6);
+    assert_eq!(f.digit_choice(), Digits::Decimals(6));
+    assert_eq!(f.decimals(), Some(6));
+    assert_eq!(f.fixed_prefix(), Some(Prefix::Milli));
+    assert_eq!(f.value(0.0125, &Volt::EXPR).to_string(), "12.500000 mV");
+}

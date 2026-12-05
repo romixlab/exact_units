@@ -126,6 +126,42 @@ impl Format {
         Format { digits, ..self }
     }
 
+    /// How many digits this format writes: the one set by [digits](Self::digits), [Digits::All] from
+    /// [new](Self::new). [over](Self::over) turns [Digits::Significant] into [Digits::Decimals].
+    ///
+    /// ```
+    /// use exact_units::format::{Digits, Format, NoUnit};
+    ///
+    /// let three = Format::new().digits(Digits::significant(3));
+    /// assert_eq!(three.digit_choice(), Digits::significant(3));
+    /// assert_eq!(three.over(&NoUnit, 0.0, 5.0).digit_choice(), Digits::Decimals(2));
+    /// ```
+    #[must_use]
+    pub const fn digit_choice(&self) -> Digits {
+        self.digits
+    }
+
+    /// The digits after the point that every value is written with, where that is one count for all: that of
+    /// [Digits::Decimals], set or resolved by [over](Self::over) and [over_step](Self::over_step). `None` for
+    /// [Digits::All] and [Digits::Significant], whose count depends on the value. A formatter's precision (`{:.3}`)
+    /// still replaces it, and NaN and the infinities have no digits.
+    ///
+    /// ```
+    /// use exact_units::format::{Digits, Format, NoUnit};
+    ///
+    /// let three = Format::new().digits(Digits::significant(3));
+    /// assert_eq!(three.decimals(), None);
+    /// assert_eq!(three.over(&NoUnit, 0.0, 5.0).decimals(), Some(2));
+    /// assert_eq!(three.over_step(&NoUnit, 0.0, 5.0, 0.002).decimals(), Some(5));
+    /// ```
+    #[must_use]
+    pub const fn decimals(&self) -> Option<u8> {
+        match self.digits {
+            Digits::Decimals(d) => Some(d),
+            Digits::All | Digits::Significant(_) => None,
+        }
+    }
+
     /// With `minus` before a negative number. A value that rounds to zero has no sign.
     #[must_use]
     pub const fn minus(self, minus: Minus) -> Self {
@@ -142,6 +178,24 @@ impl Format {
             exp: None,
             ..self
         }
+    }
+
+    /// The one prefix every value is written in: the one set by [prefix](Self::prefix), or chosen by
+    /// [over](Self::over) and [over_step](Self::over_step), where [Prefix::Unit] is none. `None` where the prefix is
+    /// chosen per value. A prefix set by hand is returned as set, also for a unit that doesn't take it;
+    /// [prefix_for](Self::prefix_for) gives the one written.
+    ///
+    /// ```
+    /// use exact_units::Prefix;
+    /// use exact_units::format::{Format, NoUnit};
+    ///
+    /// assert_eq!(Format::new().fixed_prefix(), None);
+    /// assert_eq!(Format::new().prefix(Prefix::Milli).fixed_prefix(), Some(Prefix::Milli));
+    /// assert_eq!(Format::new().over(&NoUnit, 0.0, 5e3).fixed_prefix(), Some(Prefix::Unit));
+    /// ```
+    #[must_use]
+    pub const fn fixed_prefix(&self) -> Option<Prefix> {
+        self.prefix
     }
 
     /// [prefix](Self::prefix), and a prefix that the unit takes only in parentheses written so: `5 m(m²)`, as a
