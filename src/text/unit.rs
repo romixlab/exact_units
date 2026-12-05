@@ -3,7 +3,8 @@
 
 use super::{Buf, writes_as};
 use crate::tree::{
-    den_prefixes, inside, is_ratio, moved, prefix_allowed, quotient, takes_bare_prefix, write_unit,
+    den_prefixes, inside, is_ratio, litre_rest, moved, prefix_allowed, quotient, takes_bare_prefix,
+    write_unit,
 };
 use crate::{Prefix, Unit, UnitExpr};
 use core::fmt::{self, Write};
@@ -108,6 +109,7 @@ pub(crate) fn prefix_of<U: Unit>(t: &str) -> Option<TextPrefix> {
         }
     };
     let found = moved_of::<U>(t)
+        .or_else(|| litre_of::<U>(t))
         .or_else(|| quotient_of::<U>(t))
         .or_else(|| nameless_of::<U>(t));
     if let Some(p) = found {
@@ -128,11 +130,13 @@ pub(crate) fn prefix_of<U: Unit>(t: &str) -> Option<TextPrefix> {
             continue;
         };
         // a compound unit, and a named one whose first factor has an exponent or a prefix (`m²`, `kg/m³`), takes its
-        // prefix on the whole of it in parentheses, as Display writes it: `m(V/A)`, `m(m²)`
-        let rest = if named {
+        // prefix on the whole of it in parentheses, as Display writes it: `m(V/A)`, `m(m²)`; a product whose first
+        // factor takes it bare (`mN·m`) read in parentheses too, as `{}` wrote it before
+        let parens = rest.strip_prefix('(').and_then(|r| r.strip_suffix(')'));
+        let rest = if named && parens.is_none() {
             Some(rest)
         } else {
-            rest.strip_prefix('(').and_then(|r| r.strip_suffix(')'))
+            parens
         };
         if rest.is_some_and(|r| spelled_with(p, r)) {
             return Some(TextPrefix::of(p));
@@ -146,9 +150,8 @@ pub(crate) fn prefix_of<U: Unit>(t: &str) -> Option<TextPrefix> {
     None
 }
 
-/// The scale of text that names it the way people write it on metres (`cm²`, `mL/s`): whatever `{}` writes for `U`
-/// reads back, a volume in metres too (`5 cm³` where `5 mL` is written), and nothing else (a `hm²` isn't written, so it
-/// is refused).
+/// The scale of text that names it the way people write it on a power (`cm²`, `cm³/s`, `mV²`): whatever `{}` writes
+/// for `U` reads back, and nothing else (a `hm²` isn't written, so it is refused).
 fn moved_of<U: Unit>(t: &str) -> Option<Prefix> {
     // micro as u, and as the Greek letter mu next to the micro sign
     let mut micro = Buf::new();
@@ -168,6 +171,18 @@ fn moved_of<U: Unit>(t: &str) -> Option<Prefix> {
                         .is_some_and(|rest| writes_as(UnitText::<U>(PhantomData), rest))
                 })
         })
+}
+
+/// The scale of a volume or a volume flow written in litres, `5 mL`, `5 L/s`, on the markers `Volume` and
+/// `VolumetricFlow`, which `{}` writes in cubic metres ([litre_rest]).
+fn litre_of<U: Unit>(t: &str) -> Option<Prefix> {
+    let rest = litre_rest(&U::EXPR)?;
+    let before = t.strip_suffix(rest)?.strip_suffix('L')?;
+    let e = si_exponent(before)?;
+    if !matches!(e, 0 | -3 | -6) {
+        return None;
+    }
+    Prefix::from_pow10(e.checked_sub(3)?)
 }
 
 /// The scale of text that spells a quotient in any way people do, not only the one `{}` writes for `U`: `mS/cm` and

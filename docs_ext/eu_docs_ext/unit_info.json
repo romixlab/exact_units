@@ -8659,7 +8659,7 @@
       "symbol": "W"
     },
     "Wavenumber": {
-      "description": "Wavenumber in reciprocal meters, m⁻¹ (SI Brochure, 9th ed., table 5): the cm⁻¹ of spectroscopy is Fixed<Wavenumber, Hecto, T>, 100 m⁻¹.",
+      "description": "Wavenumber in reciprocal meters, m⁻¹ (SI Brochure, 9th ed., table 5): the cm⁻¹ of spectroscopy is Fixed<Wavenumber, Hecto, T>, 100 m⁻¹, written 5 cm⁻¹.",
       "dim": "m⁻¹",
       "long": "reciprocal metre",
       "plural": "reciprocal metres",

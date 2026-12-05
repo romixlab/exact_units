@@ -18,7 +18,7 @@ type MilliAmp = Fixed<Ampere, Milli, i32>;
 
 #[test]
 fn scales_multiply_exactly() {
-    // named prefixes: mV · mA is µ(V·A), the same scale as Micro however spelled
+    // named prefixes: mV · mA is µV·A, the same scale as Micro however spelled
     assert_eq!(Product::<Milli, Milli>::SCALE, Micro::SCALE);
     assert_eq!(Product::<Milli, Milli>::RUNTIME, Micro::RUNTIME);
     assert_eq!(Product::<Kilo, Milli>::SCALE, One::SCALE);
@@ -26,7 +26,7 @@ fn scales_multiply_exactly() {
     assert_eq!(p.get(), 825_000);
     assert_eq!(p.to::<Micro, i32>().map(Fixed::get), Some(825_000));
     assert_eq!(p.to::<Milli, i32>().map(Fixed::get), Some(825));
-    assert_eq!(p.to_string(), "825000 µ(V·A)");
+    assert_eq!(p.to_string(), "825000 µV·A");
     // Pow10 with a prefix: 10⁻⁴ · 10³ is a deci
     assert_eq!(Product::<Pow10<-4>, Kilo>::SCALE, Deci::SCALE);
     // Pow2: the Q formats

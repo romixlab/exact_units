@@ -2,6 +2,7 @@
 
 ### 🚀 Features
 
+- `Exact`'s `{}` and `auto_prefix` pick prefixes on powers and products: `740.1 mm²`, `61.3 cm³`, `12.5 mN·m` (UNIT-22).
 - `units::StandardGravity` (UNIT-20): standard gravity, symbol `g_n`, exactly 9.80665 m/s², an acceleration without prefixes.
 - API snapshots live in `api_snapshots/`, saved by `ww api save`; `just lint` runs `just api-check`.
 - Book footer: the build stamp and its age (reader's clock) come from the vhrd_zensical kit (`vz stamp`, pinned 0.2.1 from PyPI in `pyproject.toml`), replacing `spl book stamp`.
@@ -826,6 +827,8 @@ firmware that only needs units in its types builds without it; the bytes don't d
 
 ### ⚠️ Breaking
 
+- `Volume` and `VolumetricFlow` print in cubic metres, `5 cm³` not `5 mL` (UNIT-22); litres still read.
+- A prefix on a power or product binds to its first factor: `5 mV²`, `5 µV·A`, `5 mN·m` (UNIT-22).
 - `str::parse` and `serde::with_unit` refuse a prefix the unit doesn't take (`5 mmin`, `-5 dg_n`), as the `Registry` does.
 - Feature `shrink_wrap` takes shrink_wrap from its own repository (romixlab/shrink_wrap) instead of wire_weaver's; a build that patched the old source patches the new one.
 - `Fraction` is `±num/den · 10^exp` (NUM-33, P2401#10nov-1910b): a power of ten apart from its `u128` mantissa, so atomic-scale values are exact. `numer()` and `denom()` return `Option<u128>`, the plain lowest terms, `None` past `u128`; `mantissa()` and `exp10()` give the parts. `Fraction::pow10` takes an `i32` and is infallible; `pow2` takes an `i32`. The form is canonical (the exponent is the value's power of 5, clamped into the range where the mantissa fits), so `0.2` is `2·10⁻¹` and `24 MHz` is `24·10⁶` Hz inside. Serde's binary form of a `Fraction` and an `Exact` is the quadruple `(negative, numerator, denominator, exponent)`, checked canonical on reading. The wire bytes of a `Fraction` (feature `shrink_wrap`, a `CurveForm`'s parameters) gain the `i32` exponent, and a read refuses a form that isn't canonical. `Fraction::from_f64` now gives every float of magnitude 2⁻¹⁰⁷ or more and below 2¹⁸³ (smaller ones with fewer significant bits down to 2⁻¹⁸²), not just those within `u128`; subnormals and floats from 2¹⁸³ up are `None`. The wider arithmetic costs flash: one PQ encode on a Cortex-M4F (`tests/curve_size.rs`) takes 62 920 B by the float-free edge and 59 900 B by the `f64` one, where they took 49 300 B and 47 290 B. The float-free curve evaluation refuses a light or a parameter whose plain terms pass `u128` (`None`, `EncodeError::NotExact`); `Enclosure::compare` orders such a value exactly.

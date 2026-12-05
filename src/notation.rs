@@ -280,7 +280,11 @@ fn write_tree<'t, E: Tree<'t>>(
         Node::Named { symbol, names, .. } => leaf(n, symbol, names.as_ref(), prefix, f),
         Node::Mul(a, b) => {
             let parens = |node: &Node<'_, E>| is_compound(node) && !matches!(node, Node::Mul(..));
-            side(f, a, &parens)?;
+            // a prefix on a product binds to its first factor, one plain unit (`mN*m`, takes_bare_prefix)
+            match prefix {
+                Some(_) => write_tree(n, a, prefix, f, depth + 1)?,
+                None => side(f, a, &parens)?,
+            }
             f.write_str(match n {
                 Notation::Ucum => ".",
                 Notation::Typst => " dot.op ",

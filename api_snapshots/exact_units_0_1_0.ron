@@ -1,6 +1,6 @@
 // exact_units 0.1.0 traits and types, saved by `ww api save`.
 // Do not edit, bump the crate version and save a new snapshot instead.
-// shrink_wrap sha256: 1d66340303ad9e2a4e65e68a2db13e137be0a539184c71a20285d20370b0b644
+// shrink_wrap sha256: 5e4f7c85b82987b6ea14518581908a56fe5d05d60a5664f91c6a9e50e4acd822
 (magic: 2837124336, ww_self_version: (major: 0, minor: 7, patch: 0), root: (docs: [
     "Units of measure fixed at compile time, exact: a number with its unit, scale and storage in the type, on the wire",
     "exactly the number.",
@@ -10089,8 +10089,9 @@
         (halves: 0),
     ], bases: []), quantity: Some((crate_name: "exact_units", name: "ApparentPower")), scale: (pow10: 0), provenance: Defined))))))), crate_idx: 0),
     InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
-        "Volume in cubic meters, m³ (SI Brochure, 9th ed., table 5); a litre is [Litre], 10⁻³ m³. Written in litres from",
-        "10⁻³ m³ down to 10⁻⁹ m³: a `Fixed<Volume, Milli, T>` is `5 L`, in `Micro` `5 mL`, in `Nano` `5 µL`.",
+        "Volume in cubic meters, m³ (SI Brochure, 9th ed., table 5); a litre is [Litre], 10⁻³ m³. A prefix binds to the",
+        "metre: a `Fixed<Volume, Milli, T>` is written `5 dm³`, in `Micro` `5 cm³`, in `Nano` `5 mm³`; `5 L`, `5 mL` and",
+        "`5 µL` read too. A value in litres is a [Litre]: `5 mL`.",
     ], ident: "Volume", generics: [], fields: Unit, sparse: false, path: Some([
         "units",
     ]), instance_of: None, extra: Some((transparent: false, marker: Some(Unit((id: (crate_name: "exact_units", name: "Volume"), names: (symbol: "m³", ascii: None, long: "cubic metre", plural: "cubic metres", aliases: "", ucum: Some("m3"), prefixes: r#None), dim: (system: (crate_name: "exact_units", name: "Si"), exps: [
@@ -10103,8 +10104,8 @@
         (halves: 0),
     ], bases: []), quantity: None, scale: (pow10: 0), provenance: Defined))))))), crate_idx: 0),
     InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
-        "Volumetric flow in cubic meters per second, m³/s. Written in litres from 10⁻³ m³/s down, like a [Volume]:",
-        "`5 L/s`, `5 mL/s`, `5 µL/s`.",
+        "Volumetric flow in cubic meters per second, m³/s. A prefix binds to the metre, like a [Volume]\'s: `5 cm³/s` for",
+        "`Micro`; `5 mL/s` reads too.",
     ], ident: "VolumetricFlow", generics: [], fields: Unit, sparse: false, path: Some([
         "units",
     ]), instance_of: None, extra: Some((transparent: false, marker: Some(Unit((id: (crate_name: "exact_units", name: "VolumetricFlow"), names: (symbol: "m³/s", ascii: None, long: "cubic metre per second", plural: "cubic metres per second", aliases: "", ucum: Some("m3/s"), prefixes: r#None), dim: (system: (crate_name: "exact_units", name: "Si"), exps: [
@@ -10132,7 +10133,7 @@
     ], bases: []), quantity: None, scale: (pow10: 0), provenance: Defined))))))), crate_idx: 0),
     InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
         "Wavenumber in reciprocal meters, m⁻¹ (SI Brochure, 9th ed., table 5): the cm⁻¹ of spectroscopy is",
-        "`Fixed<Wavenumber, Hecto, T>`, 100 m⁻¹.",
+        "`Fixed<Wavenumber, Hecto, T>`, 100 m⁻¹, written `5 cm⁻¹`.",
     ], ident: "Wavenumber", generics: [], fields: Unit, sparse: false, path: Some([
         "units",
     ]), instance_of: None, extra: Some((transparent: false, marker: Some(Unit((id: (crate_name: "exact_units", name: "Wavenumber"), names: (symbol: "m⁻¹", ascii: None, long: "reciprocal metre", plural: "reciprocal metres", aliases: "", ucum: Some("m-1"), prefixes: r#None), dim: (system: (crate_name: "exact_units", name: "Si"), exps: [

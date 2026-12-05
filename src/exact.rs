@@ -2,7 +2,8 @@
 
 use crate::constants::Constants;
 use crate::fixed::FixedScale;
-use crate::tree::{is_ratio, takes_bare_prefix, write_unit};
+use crate::format::choose::choose;
+use crate::tree::{is_ratio, write_unit};
 use crate::units::{Per, Times};
 use crate::{
     Bounds, Fixed, Magnitude, MagnitudeError, NanFree, Prefix, Repr, Rounding, Storage, Unit,
@@ -559,10 +560,12 @@ impl<U: Unit, R: ExactNum> Exact<U, R> {
             .checked_div(&R::from_fraction(const { scale_of::<P>() }))
     }
 
-    /// The prefix `{}` writes this value with: the largest power of 1000 that leaves at least 1 before the point and
-    /// that the unit takes, by its names on a named unit (`eV` all, `km`, `min` and `°` none), on a compound one
-    /// where it is a power of ten of SI (none on `m²`); on a ratio %, ppm or ppb, the largest that leaves at least
-    /// 0.1, none from 1 up.
+    /// The prefix `{}` writes this value with, as a scale on the whole unit: the one that puts the leading digit
+    /// from 1 to 999 on the unit's first factor, its power taken (milli on `m²` is `mm²`, 10⁻⁶ m²), by thousands, or
+    /// centi on a power of the metre (`cm³`) where no prefix by thousands does; past them the closest, a fraction on a
+    /// tie. Only a prefix the unit takes: by its names on a named unit (`eV` all, `km`, `min` and `°` none), by its
+    /// first factor's on a compound one (`mN·m`, none on `kg·m²`). On a ratio %, ppm or ppb, the largest that leaves
+    /// at least 0.1, none from 1 up.
     ///
     /// ```
     /// # #[cfg(all(feature = "radiation", feature = "mechanical"))] {
@@ -575,6 +578,13 @@ impl<U: Unit, R: ExactNum> Exact<U, R> {
     /// // km is already scaled and takes none: no "kkm"
     /// assert_eq!(Exact::<Kilometre>::int(5000).to_string(), "5000 km");
     /// # }
+    /// # #[cfg(feature = "mechanical")] {
+    /// use exact_units::{Exact, units::{Area, Volume}};
+    ///
+    /// // a prefix binds to the metre: milli on m² is mm², 10⁻⁶ m², and centi on m³ is cm³
+    /// assert_eq!(Exact::<Area>::new(7401, 10_000_000).to_string(), "740.1 mm²");
+    /// assert_eq!(Exact::<Volume>::new(613, 10_000_000).to_string(), "61.3 cm³");
+    /// # }
     /// ```
     #[must_use]
     pub fn auto_prefix(self) -> Prefix {
@@ -583,45 +593,44 @@ impl<U: Unit, R: ExactNum> Exact<U, R> {
 }
 
 /// [Exact::auto_prefix] of the value `x` of `U`.
-fn auto_prefix_of<U: Unit, R: ExactNum>(x: &R) -> Prefix {
+pub(crate) fn auto_prefix_of<U: Unit, R: ExactNum>(x: &R) -> Prefix {
+    choose(&U::EXPR, decade_of(x))
+}
+
+/// The power of ten of the leading digit of `x`, exactly: `floor(log₁₀|x|)`, `None` for zero; clamped to ±[DECADE_MAX]
+/// past it, where every prefix is far.
+pub(crate) fn decade_of<R: ExactNum>(x: &R) -> Option<i32> {
     let a = x.abs();
     if a.is_zero() {
-        return Prefix::Unit;
+        return None;
     }
-    let at_least = |e: i8| a >= R::from_fraction(Fraction::pow10(e.into()));
-    if is_ratio(&U::EXPR) {
-        return if at_least(0) {
-            Prefix::Unit
-        } else if at_least(-3) {
-            Prefix::Centi
-        } else if at_least(-7) {
-            Prefix::Micro
+    let at_least = |e: i32| a >= R::from_fraction(Fraction::pow10(e));
+    // the largest e in lo..=hi with 10^e <= a, by halves: at_least is true up to it and false after
+    let (mut lo, mut hi) = (-DECADE_MAX, DECADE_MAX);
+    if !at_least(lo) {
+        return Some(lo);
+    }
+    while lo < hi {
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "lo < hi within ±DECADE_MAX: the sum and the step fit"
+        )]
+        let mid = lo + (hi - lo + 1) / 2;
+        if at_least(mid) {
+            lo = mid;
         } else {
-            Prefix::Nano
-        };
-    }
-    if !takes_bare_prefix(&U::EXPR) {
-        return Prefix::Unit;
-    }
-    // a named unit takes the prefixes its names allow (eV all of them, though no power of ten of SI; km and min
-    // none); a compound one all of them where it is a power of ten of SI
-    let decimal = U::EXPR.magnitude().is_some_and(|m| m.as_pow10().is_some());
-    let takes = |p: Prefix| match U::EXPR.def() {
-        Some(d) => d.names.prefixes.allows(p),
-        None => decimal,
-    };
-    let mut smallest = Prefix::Unit;
-    for e in (-10..=10i8).rev().filter_map(|k| k.checked_mul(3)) {
-        let Some(p) = Prefix::si_from_pow10(e).filter(|p| takes(*p)) else {
-            continue;
-        };
-        if at_least(e) {
-            return p;
+            #[expect(clippy::arithmetic_side_effects, reason = "mid > lo >= -DECADE_MAX")]
+            {
+                hi = mid - 1;
+            }
         }
-        smallest = p;
     }
-    smallest
+    Some(lo)
 }
+
+/// The farthest decade [decade_of] tells apart: a value past 10¹²⁰ takes the largest prefix and its digits whatever
+/// they are.
+const DECADE_MAX: i32 = 120;
 
 /// A quotient `U/U` (Hz/Hz, V/V) is not a plain [Ratio](crate::units::Ratio): these are the named steps between them,
 /// as for [Fixed].

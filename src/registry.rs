@@ -605,6 +605,21 @@ fn read_word<'a>(def: &'a UnitDef<'a>, w: &str, out: &mut Readings<'a>) {
             take(out, p);
         }
     }
+    // a compound symbol with a prefix on its first factor, as `{}` writes it: `mN·m` is a milli-torque, which the
+    // factors alone would read as a joule (the torque's radian is in no symbol)
+    if matches!(names.prefixes, crate::PrefixPolicy::None)
+        && crate::tree::prefix_binds(names.symbol)
+    {
+        let lead = crate::tree::lead_policy(names.symbol);
+        let decimal = def.scale.as_pow10().is_some();
+        for p in prefixes(crate::PrefixPolicy::Decimal) {
+            let takes = lead.map_or(decimal, |l| l.allows(p));
+            let symbol = names.symbol.contains(['/', '·']);
+            if takes && symbol && w.strip_prefix(p.symbol()) == Some(names.symbol) {
+                take(out, p);
+            }
+        }
+    }
     // as an English name, any case: with a prefix's name, `kilohm` for kilo-ohm as the SI writes it
     if names.long.is_empty() {
         return;

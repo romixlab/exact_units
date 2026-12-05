@@ -61,7 +61,7 @@ Two `Fixed` values multiply into a new unit and a new scale, both worked out by 
 graph LR
   V["Fixed&lt;Volt, Milli, i32&gt;<br/>3300 mV"] --> P(("·"))
   A["Fixed&lt;Ampere, Milli, i32&gt;<br/>250 mA"] --> P
-  P --> VA["Fixed&lt;Times&lt;Volt, Ampere&gt;, Product&lt;Milli, Milli&gt;, i32&gt;<br/>825000 µ(V·A)"]
+  P --> VA["Fixed&lt;Times&lt;Volt, Ampere&gt;, Product&lt;Milli, Milli&gt;, i32&gt;<br/>825000 µV·A"]
   VA -- "convert" --> W["Fixed&lt;Watt, Micro, i32&gt;<br/>825000 µW"]
 ```
 
@@ -73,7 +73,7 @@ use exact_units::{Fixed, prefix::{Micro, Milli}, units::{Ampere, Volt, Watt}};
 let v: Fixed<Volt, Milli, i32> = Fixed::new(3300);
 let i: Fixed<Ampere, Milli, i32> = Fixed::new(250);
 let p = v * i;
-assert_eq!(p.to_string(), "825000 µ(V·A)");
+assert_eq!(p.to_string(), "825000 µV·A");
 assert_eq!(p.convert::<Watt, Micro, i32>(), Some(Fixed::new(825_000)));
 ```
 

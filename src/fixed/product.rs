@@ -10,7 +10,7 @@
 //! // 3300 mV · 250 mA is 825 000 of mV·mA, a scale of 10⁻⁶ exactly
 //! let p = v * i;
 //! assert_eq!(p.get(), 825_000);
-//! assert_eq!(p.to_string(), "825000 µ(V·A)");
+//! assert_eq!(p.to_string(), "825000 µV·A");
 //! // V·A is a watt by convert, here free: the factor is 1
 //! assert_eq!(p.convert::<Watt, Micro, i32>(), Some(Fixed::new(825_000)));
 //! # }

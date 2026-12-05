@@ -46,21 +46,21 @@ assert_eq!(format!("{q:#}"), "0.79998779296875"); // 0.8 isn't a binary fraction
 
 The SI Brochure (9th ed., §3) gives a prefix to its symbol, and the power applies to the prefixed unit: [[mm³]] is $(10^{-3}\,\unit{m})^3$, so $10^{-9}\,\unit{m^3}$. A scale of $10^{-3}$ on [[m³/s]] is therefore not `mm³/s`, it is `dm³/s`.
 
-`{}` writes a scale the way people write it, where that is exact. A power of ten moves inside when the exponent is a multiple of the power and the prefix is one used with it: d, c, m, µ and n on [[m²]] and [[m³]], k on [[m²]] (`km²`). A volume and a volume flow in the markers `Volume` and `VolumetricFlow` are written in litres: $10^{-3}\,\unit{m^3}$ is `L`, $10^{-6}\,\unit{m^3}$ is `mL`, $10^{-9}\,\unit{m^3}$ is `µL`. Spell the unit another way and the spelling stays: `Per<Volume, Second>` is in `dm³/s`.
+`{}` writes a scale the way people write it, where that is exact. A power of ten moves inside when the exponent is a multiple of the power and the prefix is one used with it: d, c, m, µ and n on [[m²]] and [[m³]], k on [[m²]] (`km²`), c, m, µ, n and k on [[m⁻¹]] (`cm⁻¹`). On a power of another unit the prefixes by thousands that unit takes move inside: $10^{-6}\,\unit{V^2}$ is `mV²`. A volume stays in cubic metres: $10^{-6}\,\unit{m^3}$ is `cm³`, never `mL`. A value in litres is in the unit `Litre`, which writes `mL`.
 
 ```rust
-use exact_units::{Fixed, prefix::{Mega, Micro, Milli, Nano, Pow10}, units::{Area, Per, Second, Volume, VolumetricFlow}};
+use exact_units::{Fixed, prefix::{Mega, Micro, Milli, Nano, Pow10}, units::{Area, Litre, Per, Second, Volume, VolumetricFlow}};
 
 assert_eq!(Fixed::<Area, Micro, u8>::new(5).to_string(), "5 mm²");
 assert_eq!(Fixed::<Area, Pow10<-4>, u8>::new(5).to_string(), "5 cm²");
 assert_eq!(Fixed::<Area, Mega, u8>::new(5).to_string(), "5 km²");
-assert_eq!(Fixed::<Volume, Micro, u8>::new(5).to_string(), "5 mL");
-assert_eq!(Fixed::<VolumetricFlow, Milli, u8>::new(5).to_string(), "5 L/s");
-assert_eq!(Fixed::<Per<Volume, Second>, Milli, u8>::new(5).to_string(), "5 dm³/s");
+assert_eq!(Fixed::<Volume, Micro, u8>::new(5).to_string(), "5 cm³");
+assert_eq!(Fixed::<VolumetricFlow, Milli, u8>::new(5).to_string(), "5 dm³/s");
 assert_eq!(Fixed::<Per<Volume, Second>, Nano, u8>::new(5).to_string(), "5 mm³/s");
+assert_eq!(Fixed::<Litre, Milli, u8>::new(5).to_string(), "5 mL");
 ```
 
-Anything else keeps the prefix on the whole unit, in parentheses: $10^{-3}$ on [[m²]] has no prefix that is its square root, and nobody reads `dam³` or `hm²`. A scale with no prefix of its own stays after the number. These are unchanged for every other unit with a power, such as `ft³`, and for [[V²]].
+Anything else keeps the prefix on the whole unit, in parentheses: $10^{-3}$ on [[m²]] has no prefix that is its square root, and nobody reads `dam³` or `hm²`. A scale with no prefix of its own stays after the number. These are unchanged for a unit that takes no prefix, such as `ft³`.
 
 ```rust
 use exact_units::{Fixed, prefix::{Hecto, Kilo, Milli, Pow10}, units::{Area, Volume}};
@@ -70,6 +70,8 @@ assert_eq!(Fixed::<Area, Hecto, u8>::new(5).to_string(), "5 h(m²)");
 assert_eq!(Fixed::<Volume, Kilo, u8>::new(5).to_string(), "5 k(m³)");
 assert_eq!(Fixed::<Area, Pow10<4>, u8>::new(5).to_string(), "5·10⁴ m²");
 ```
+
+A product takes its prefix on its first factor where that factor takes one: `mN·m`, `µV·A`. A product whose first factor takes none keeps the prefix on the whole of it, `m(kg·m²)`.
 
 ### On a quotient
 
@@ -118,7 +120,7 @@ assert_eq!(Fixed::<Per<Volt, Meter>, Milli, u8>::new(5).to_string(), "5 mV/m");
 
 ### The text alone
 
-This is the text alone. The type, equality, conversion, the wire and serde's numbers don't change. `serde::with_unit` reads every spelling here, and the older ones too: `m(dB/m)`, `·10⁻⁴ S/m`, `dS/m`. A quotient reads in any spelling people use, whichever one the field writes, so a `Density` takes `5 mg/L`, `5 g/m³` and `5 mg/mL`, and a `Conductivity` takes `5 uS/cm`.
+This is the text alone. The type, equality, conversion, the wire and serde's numbers don't change. `serde::with_unit` reads every spelling here, and the older ones too: `m(dB/m)`, `·10⁻⁴ S/m`, `dS/m`, `µ(V·A)`, and litres on the markers `Volume` and `VolumetricFlow` (`5 mL`, `5 L/s`). A quotient reads in any spelling people use, whichever one the field writes, so a `Density` takes `5 mg/L`, `5 g/m³` and `5 mg/mL`, and a `Conductivity` takes `5 uS/cm`.
 
 ## `{:e}`: scientific notation
 

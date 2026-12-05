@@ -824,3 +824,73 @@ fn counted_markers_are_distinct() {
         }
     }
 }
+
+/// A prefix on a unit with a power binds to its first factor and takes the power (UNIT-22): `Exact`'s `{}` picks the
+/// one that puts the leading digit from 1 to 999, centi on a power of the metre only where none by thousands does,
+/// none on a first factor that takes none; every text reads back through `str::parse` and the `Registry`.
+#[cfg(all(
+    feature = "mechanical",
+    feature = "time",
+    feature = "electrical",
+    feature = "angle"
+))]
+#[test]
+fn a_prefix_on_a_power_takes_the_power() {
+    use exact_units::units::{
+        Area, Meter, MomentOfInertia, Newton, Second, StandardGravity, Times, Torque, Volt, Volume,
+        VolumetricFlow,
+    };
+    use exact_units::{Exact, Registry};
+
+    fn check<U: Unit>(n: i128, d: u128, want: &str) {
+        let x = Exact::<U>::new(n, d);
+        let text = x.to_string();
+        assert_eq!(text, want, "{x:?}");
+        assert_eq!(text.parse::<Exact<U>>(), Ok(x), "{text} by str::parse");
+        let tables = [units::ALL];
+        assert_eq!(
+            Registry::new(&tables).parse::<U>(&text),
+            Ok(x),
+            "{text} by the Registry"
+        );
+    }
+    check::<Volume>(613, 10_000_000, "61.3 cm³");
+    check::<Area>(7401, 10_000_000, "740.1 mm²");
+    check::<Area>(-7401, 10_000_000, "-740.1 mm²");
+    check::<Volume>(-613, 10_000_000, "-61.3 cm³");
+    check::<Area>(0, 1, "0 m²");
+    // centi where no prefix by thousands puts the digit from 1 to 999, the fraction on a tie
+    check::<Area>(25, 10_000, "25 cm²");
+    check::<Area>(1, 2, "0.5 m²");
+    check::<Area>(3_200_000, 1, "3.2 km²");
+    check::<Volume>(5, 1000, "5000 cm³");
+    check::<Volume>(42, 10_000_000_000, "4.2 mm³");
+    // compounds: the prefix on the first factor
+    check::<VolumetricFlow>(613, 10_000_000, "61.3 cm³/s");
+    check::<units::KinematicViscosity>(3, 1_000_000, "3 mm²/s");
+    check::<Torque>(125, 10_000, "12.5 mN·m");
+    check::<Times<Newton, Meter>>(125, 10_000, "12.5 mN·m");
+    check::<units::Acceleration>(125, 10_000, "12.5 mm/s²");
+    check::<units::Wavenumber>(2000, 1, "2 mm⁻¹");
+    check::<Times<Volt, Volt>>(4, 10_000, "400 µV·V");
+    // a first factor that takes no prefix gets none
+    check::<MomentOfInertia>(125, 10_000, "0.0125 kg·m²");
+    check::<StandardGravity>(125, 10_000, "0.0125 g_n");
+    check::<units::Minute>(125, 10_000, "0.0125 min");
+    check::<Per<units::Degree, Second>>(125, 10_000, "0.0125 °/s");
+    // a value in litres is in the litre's prefixes
+    check::<units::Litre>(613, 10_000, "61.3 mL");
+}
+
+/// Text in litres still reads on the two volume markers, and a prefix on a product in parentheses on any (UNIT-22).
+#[cfg(all(feature = "mechanical", feature = "electrical"))]
+#[test]
+fn older_spellings_read() {
+    use exact_units::Exact;
+    use exact_units::units::{Ampere, Times, Volt, Volume};
+
+    let ml: Exact<Volume> = "61.3 mL".parse().expect("litres read on a volume");
+    assert_eq!(ml, Exact::new(613, 10_000_000));
+    let va: Exact<Times<Volt, Ampere>> = "825 µ(V·A)".parse().expect("the old spelling reads");
+    assert_eq!(va, Exact::new(825, 1_000_000));
+}

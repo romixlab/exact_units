@@ -227,8 +227,8 @@ crate::unit! {
     #[cfg(feature = "mechanical")]
     pub struct Litre = "L" (long "litre", aliases ["l"], ucum "L", prefixes decimal), [m 3], Pow10(-3);
 
-    /// Volumetric flow in cubic meters per second, m³/s. Written in litres from 10⁻³ m³/s down, like a [Volume]:
-    /// `5 L/s`, `5 mL/s`, `5 µL/s`.
+    /// Volumetric flow in cubic meters per second, m³/s. A prefix binds to the metre, like a [Volume]'s: `5 cm³/s` for
+    /// `Micro`; `5 mL/s` reads too.
     #[cfg(feature = "mechanical")]
     pub struct VolumetricFlow = "m³/s" (long "cubic metre per second" plural "cubic metres per second", ucum "m3/s"), [m 3, s -1];
 
@@ -265,13 +265,14 @@ crate::unit! {
     #[cfg(feature = "mechanical")]
     pub struct Area = "m²" (long "square metre", ucum "m2"), [m 2];
 
-    /// Volume in cubic meters, m³ (SI Brochure, 9th ed., table 5); a litre is [Litre], 10⁻³ m³. Written in litres from
-    /// 10⁻³ m³ down to 10⁻⁹ m³: a `Fixed<Volume, Milli, T>` is `5 L`, in `Micro` `5 mL`, in `Nano` `5 µL`.
+    /// Volume in cubic meters, m³ (SI Brochure, 9th ed., table 5); a litre is [Litre], 10⁻³ m³. A prefix binds to the
+    /// metre: a `Fixed<Volume, Milli, T>` is written `5 dm³`, in `Micro` `5 cm³`, in `Nano` `5 mm³`; `5 L`, `5 mL` and
+    /// `5 µL` read too. A value in litres is a [Litre]: `5 mL`.
     #[cfg(feature = "mechanical")]
     pub struct Volume = "m³" (long "cubic metre", ucum "m3"), [m 3];
 
     /// Wavenumber in reciprocal meters, m⁻¹ (SI Brochure, 9th ed., table 5): the cm⁻¹ of spectroscopy is
-    /// `Fixed<Wavenumber, Hecto, T>`, 100 m⁻¹.
+    /// `Fixed<Wavenumber, Hecto, T>`, 100 m⁻¹, written `5 cm⁻¹`.
     #[cfg(feature = "mechanical")]
     pub struct Wavenumber = "m⁻¹" (long "reciprocal metre", ucum "m-1"), [m -1];
 

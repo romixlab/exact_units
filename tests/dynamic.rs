@@ -573,7 +573,9 @@ fn prefixes_on_trees() {
     assert_eq!(prefixed(Prefix::Micro, &&TIMES), " mm²·s");
     assert_eq!(prefixed(Prefix::Nano, &&IN_FRONT), " n((m³/s)·s)");
     assert_eq!(prefixed(Prefix::Pico, &&M4), " p(m⁴)");
-    assert_eq!(prefixed(Prefix::Micro, &&V2), " µ(V²)");
+    // a prefix by thousands on the volt, its power taken: (mV)² is 10⁻⁶ V²
+    assert_eq!(prefixed(Prefix::Micro, &&V2), " mV²");
+    assert_eq!(prefixed(Prefix::Milli, &&V2), " m(V²)");
 
     let name_only = owned("m³", "m³", Dim::ONE);
     assert_eq!(prefixed(Prefix::Micro, &&name_only), " µ(m³)");

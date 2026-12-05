@@ -29,9 +29,10 @@ let one = Fraction::int(1);
 let vswr = one.checked_add(gamma).unwrap().checked_div(one.checked_sub(gamma).unwrap()).unwrap();
 assert_eq!(vswr, Fraction::new(3, 2));
 let delivered = Exact::<Per<Watt, Watt>>::of(one.checked_sub(gamma.checked_mul(gamma).unwrap()).unwrap());
-assert_eq!(delivered.to_string(), "0.96 W/W");
+// a prefix binds to the first factor, as for any quotient: 960 mW/W
+assert_eq!(delivered.to_string(), "960 mW/W");
 let gamma = Exact::<Per<Volt, Volt>>::of(gamma);
-assert_eq!(gamma.to_string(), "0.2 V/V");
+assert_eq!(gamma.to_string(), "200 mV/V");
 ```
 
 $\Gamma$ is a ratio of voltage waves, `Per<Volt, Volt>`, and the delivered fraction a ratio of powers, `Per<Watt, Watt>`. The kind picks the level form when either becomes dB: 20·lg for $\Gamma$, 10·lg for the power ([Decibels](../../levels/decibels.md#the-kind-picks-the-formula)).

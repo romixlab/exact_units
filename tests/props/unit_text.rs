@@ -71,12 +71,16 @@ fn power(s: &str) -> Option<i32> {
     Some(match s {
         "²" => 2,
         "³" => 3,
+        "⁻¹" => -1,
+        "⁻²" => -2,
+        "⁻³" => -3,
         _ => return None,
     })
 }
 
 /// The power of ten that `text`, the unit after the number, puts on the unit with the symbol `symbol`. The reference:
-/// a litre is 10⁻³ m³, a prefix before parentheses is on the whole unit, one before m² and m³ is on the metre.
+/// a litre is 10⁻³ m³, a prefix before parentheses is on the whole unit, one before a power of the metre is on the
+/// metre.
 fn scale_of_text(text: &str, symbol: &str) -> Option<i32> {
     if text == symbol {
         return Some(0);
@@ -152,7 +156,7 @@ fn has_power(e: &UnitExpr) -> Option<&'static str> {
 fn every_marker_with_a_power() {
     let tested = every_marker!(
         Area KinematicViscosity SpecificVolume Volume VolumetricFlow PerSquareMeter PerSquareCentimeter
-        PerSquareMeterSecond PerSquareCentimeterSecond
+        PerSquareMeterSecond PerSquareCentimeterSecond Wavenumber
     );
     for name in units::ALL.iter().filter_map(|e| has_power(e)) {
         assert!(tested.contains(&name), "{name} is not in the walk");
@@ -185,7 +189,8 @@ macro_rules! writes {
     )*};
 }
 
-/// Exactly the prefixes people use with the power move inside, and litres stand for the two markers.
+/// Exactly the prefixes people use with the power move inside; the two volume markers stay in cubic metres and read
+/// litres.
 #[test]
 fn the_allow_list() {
     use units::{Area, Litre, SpecificVolume, Volume, VolumetricFlow};
@@ -204,17 +209,17 @@ fn the_allow_list() {
         Area, Hecto, "5 h(m²)";
         Area, Pow10<4>, "5·10⁴ m²";
         Area, Femto, "5 f(m²)";
-        Volume, Milli, "5 L";
-        Volume, Micro, "5 mL";
-        Volume, Nano, "5 µL";
+        Volume, Milli, "5 dm³";
+        Volume, Micro, "5 cm³";
+        Volume, Nano, "5 mm³";
         Volume, Pico, "5 p(m³)";
         Volume, Atto, "5 µm³";
         Volume, Ronto, "5 nm³";
         Volume, Kilo, "5 k(m³)";
         Volume, Giga, "5 G(m³)";
-        VolumetricFlow, Milli, "5 L/s";
-        VolumetricFlow, Micro, "5 mL/s";
-        VolumetricFlow, Nano, "5 µL/s";
+        VolumetricFlow, Milli, "5 dm³/s";
+        VolumetricFlow, Micro, "5 cm³/s";
+        VolumetricFlow, Nano, "5 mm³/s";
         VolumetricFlow, Atto, "5 µm³/s";
         Spelled, Milli, "5 dm³/s";
         Spelled, Micro, "5 cm³/s";
@@ -223,6 +228,13 @@ fn the_allow_list() {
         Litre, Milli, "5 mL";
         Litre, Micro, "5 µL";
     }
+    // litres read on the two markers, as `{}` wrote them before
+    assert_eq!(read::<Volume, Milli>("5 L"), Some(5));
+    assert_eq!(read::<Volume, Micro>("5 mL"), Some(5));
+    assert_eq!(read::<Volume, Nano>("5 µL"), Some(5));
+    assert_eq!(read::<Volume, Nano>("5 uL"), Some(5));
+    assert_eq!(read::<VolumetricFlow, Micro>("5 mL/s"), Some(5));
+    assert_eq!(read::<Volume, Micro>("5 kL"), None);
 }
 
 /// The parenthesised spelling names the scale of the type it is read into, whichever spelling that type writes.
@@ -231,7 +243,7 @@ fn old_form_reads() {
     assert_eq!(read::<units::VolumetricFlow, Milli>("5 m(m³/s)"), Some(5));
     assert_eq!(read::<units::Area, Micro>("5 µ(m²)"), Some(5));
     assert_eq!(read::<units::Volume, Micro>("5 µ(m³)"), Some(5));
-    // written in litres, read in metres too
+    // in metres, and in litres
     assert_eq!(read::<units::VolumetricFlow, Nano>("5 mm³/s"), Some(5));
     assert_eq!(read::<units::VolumetricFlow, Micro>("5 cm³/s"), Some(5));
     assert_eq!(read::<units::VolumetricFlow, Milli>("5 dm³/s"), Some(5));

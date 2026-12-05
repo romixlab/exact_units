@@ -597,17 +597,48 @@ fn ratio_at<'t, E: Tree<'t>>(e: &E, depth: usize) -> bool {
     }
 }
 
-/// A named unit (no parentheses after a prefix).
-/// Whether a prefix is written straight before this unit's symbol (`mV`, `mm/s`): a named unit whose symbol takes one,
-/// see [prefix_binds].
+/// Whether a prefix is written straight before this unit's symbol (`mV`, `mm/s`, `mN·m`): a named unit whose symbol
+/// takes one, see [prefix_binds], or a product whose first factor is one plain unit that takes prefixes ([lead_atom]).
 pub(crate) fn takes_bare_prefix<'t, E: Tree<'t>>(e: &E) -> bool {
-    matches!(e.node(), Some(Node::Named { symbol, .. }) if prefix_binds(symbol))
+    match e.node() {
+        Some(Node::Named { symbol, .. }) => prefix_binds(symbol),
+        Some(Node::Mul(a, _)) => lead_atom(&a, 1).is_some(),
+        _ => false,
+    }
+}
+
+/// The names of the first factor of a product, where a prefix before the product binds to it: a named unit of one
+/// word ([is_atom](crate::names::is_atom)) that takes some prefix, `N` in `N·m`. `None` for one known by name only, one
+/// that takes none (`min·V`, `kg·m²`) and anything in parentheses, which keep the prefix on the whole product.
+#[expect(
+    clippy::arithmetic_side_effects,
+    reason = "depth < MAX_UNIT_DEPTH, checked first"
+)]
+fn lead_atom<'t, E: Tree<'t>>(e: &E, depth: usize) -> Option<UnitNames<'t>> {
+    if depth >= MAX_UNIT_DEPTH {
+        return None;
+    }
+    match e.node()? {
+        Node::Named {
+            symbol,
+            names: Some(names),
+            ..
+        } if !symbol.is_empty()
+            && crate::names::is_atom(symbol)
+            && !matches!(names.prefixes, PrefixPolicy::None) =>
+        {
+            Some(names)
+        }
+        Node::Mul(a, _) => lead_atom(&a, depth + 1),
+        _ => None,
+    }
 }
 
 /// Whether [write_unit] may write `prefix` on `unit` so that the text reads back: not on a named unit whose symbol is
-/// no product, quotient or power and whose names don't allow the prefix (`min`, `g_n`, `kgf`, `Ci`). A value in such
-/// a unit is written in the unit itself instead (`0.005 min`). A ratio, a prefix [moved] inside (`mm²`, `mL/s`) and a
-/// compound symbol, whose first factor takes the prefix (`mm/s`, `m(m²)`), keep it.
+/// no product, quotient or power and whose names don't allow the prefix (`min`, `g_n`, `kgf`, `Ci`), nor bare on a
+/// compound symbol or a product whose first factor doesn't take it (`°/s`, `km/h`). A value in such a unit is written
+/// in the unit itself instead (`0.005 min`). A ratio, a prefix [moved] inside (`mm²`, `cm³/s`) and a compound unit
+/// whose prefix goes on the whole of it in parentheses (`m(kg·m²)`) keep it.
 pub(crate) fn prefix_allowed<'t, E: Tree<'t>>(prefix: Prefix, unit: &E) -> bool {
     if prefix == Prefix::Unit || is_ratio(unit) || moved(prefix, unit).is_some() {
         return true;
@@ -620,8 +651,23 @@ pub(crate) fn prefix_allowed<'t, E: Tree<'t>>(prefix: Prefix, unit: &E) -> bool 
         }) if !symbol.contains(['/', '·']) && !symbol.contains(EXPONENT) => {
             names.prefixes.allows(prefix)
         }
+        Some(Node::Named { symbol, .. }) if prefix_binds(symbol) => {
+            lead_policy(symbol).is_none_or(|p| p.allows(prefix))
+        }
+        Some(Node::Mul(a, _)) => lead_atom(&a, 1).is_none_or(|n| n.prefixes.allows(prefix)),
         _ => true,
     }
+}
+
+/// The prefixes of the first factor of a compound symbol (`°` in `°/s`, `km` in `km/h`), where this crate names a unit
+/// of that symbol; `None` where it names none.
+pub(crate) fn lead_policy(symbol: &str) -> Option<PrefixPolicy> {
+    let lead = symbol.split(['/', '·']).next()?;
+    crate::units::ALL
+        .iter()
+        .filter_map(|e| e.def())
+        .find(|d| d.names.symbol == lead)
+        .map(|d| d.names.prefixes)
 }
 
 /// The superscripts of an exponent in a symbol.
@@ -643,63 +689,70 @@ const AREA_PREFIXES: [i8; 6] = [-1, -2, -3, -6, -9, 3];
 /// The powers of ten that move inside a cubic metre: dm³, cm³, mm³, µm³, nm³. A km³ is rare, a dam³ rarer.
 const VOLUME_PREFIXES: [i8; 5] = [-1, -2, -3, -6, -9];
 
+/// The powers of ten that move inside a reciprocal metre: cm⁻¹ (a wavenumber in spectroscopy), mm⁻¹, µm⁻¹, nm⁻¹, km⁻¹.
+const RECIPROCAL_PREFIXES: [i8; 5] = [-2, -3, -6, -9, 3];
+
 /// A scale on a unit with a power of the metre, as people write it. The unit and its [Magnitude](crate::Magnitude)
 /// don't change, only the text.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub(crate) enum Moved<'a> {
-    /// The prefix binds to the metre and the power applies to the prefixed unit (SI Brochure, 9th ed., §3): 10⁻⁶ m³
-    /// with `Centi` here is `cm³`.
+    /// The prefix binds to the first factor and the power applies to the prefixed unit (SI Brochure, 9th ed., §3):
+    /// 10⁻⁶ m³ with `Centi` here is `cm³`, 10⁻⁶ V² with `Milli` is `mV²`.
     Inside(Prefix),
-    /// A litre and what follows the metres in the symbol: `mL`, `/s`.
-    Litre(&'static str, &'a str),
     /// A quotient written out: `µ`, `S`, `c`, `m` is `µS/cm`, and `""`, `dB`, `k`, `m` is `dB/km`.
     Quotient(&'static str, &'a str, &'static str, &'a str),
 }
 
 /// How `prefix` on `unit` is written when it doesn't go on the whole of it: a power of ten `k` on a unit whose first
-/// factor is m² or m³ moves inside as `10^(k/n)` where `n` divides `k` and that prefix is one people use with the power
-/// ([AREA_PREFIXES], [VOLUME_PREFIXES]). `None` otherwise: [write_unit] then keeps the prefix on the whole unit,
-/// `k(m³)`, `da(m²)`, or the scale after the number where it has no symbol, `·10⁴ m²`. Works for a scale without a
-/// prefix's name too: 10⁻⁴ m² is `cm²`.
+/// factor has a power `n` other than 1 moves inside as `10^(k/n)` where `n` divides `k` and that prefix is one people
+/// use with the power ([inside]). `None` otherwise: [write_unit] then keeps the prefix on the whole unit, `k(m³)`,
+/// `da(m²)`, or the scale after the number where it has no symbol, `·10⁴ m²`. Works for a scale without a prefix's
+/// name too: 10⁻⁴ m² is `cm²`.
 ///
-/// Metres only: `mV²` and `mft³` keep their form, and so does a unit known by name only (no dimension says its `m` is
-/// a metre).
-///
-/// A quotient goes on through [on_quotient] when no power of the metre comes first.
+/// A quotient goes on through [on_quotient] when no power comes first.
 pub(crate) fn moved<'t, E: Tree<'t>>(prefix: Prefix, unit: &E) -> Option<Moved<'t>> {
     match inside(prefix, unit) {
-        Some(inner) => prefix
-            .pow10()
-            .and_then(|k| litre(k, unit))
-            .or(Some(Moved::Inside(inner))),
+        Some(inner) => Some(Moved::Inside(inner)),
         None => on_quotient(prefix, unit),
     }
 }
 
-/// The prefix on the metre that stands for `prefix` on `unit`, see [moved]: 10⁻⁶ m³ is `Centi`.
+/// The prefix on the first factor that stands for `prefix` on `unit`, see [moved]: 10⁻⁶ m³ is `Centi`. On a power of
+/// the metre the prefixes people use with that power ([AREA_PREFIXES], [VOLUME_PREFIXES], [RECIPROCAL_PREFIXES]); on a
+/// power of another unit those by thousands that its names allow (`mV²`, `kHz⁻¹`), never on `ft³` or `in²`, which
+/// take none, nor on a named unit of another symbol with a power, which says nothing of its first factor's prefixes.
 pub(crate) fn inside<'t, E: Tree<'t>>(prefix: Prefix, unit: &E) -> Option<Prefix> {
     let k = prefix.pow10()?;
-    let n = metre_power(unit, 0)?;
-    if k.checked_rem(n)? != 0 {
+    let lead = powered(unit, 0)?;
+    if k.checked_rem(lead.n)? != 0 {
         return None;
     }
-    let inner = k.checked_div(n)?;
-    let allowed: &[i8] = if n == 2 {
-        &AREA_PREFIXES
+    let inner = k.checked_div(lead.n)?;
+    let used = if lead.metre {
+        match lead.n {
+            2 | -2 => AREA_PREFIXES.contains(&inner),
+            3 | -3 => VOLUME_PREFIXES.contains(&inner),
+            -1 => RECIPROCAL_PREFIXES.contains(&inner),
+            _ => false,
+        }
     } else {
-        &VOLUME_PREFIXES
+        inner != 0
+            && inner.checked_rem(3)? == 0
+            && lead
+                .prefixes
+                .is_some_and(|p| Prefix::si_from_pow10(inner).is_some_and(|q| p.allows(q)))
     };
-    if allowed.contains(&inner) {
+    if used {
         Prefix::si_from_pow10(inner)
     } else {
         None
     }
 }
 
-/// `L`, `mL` and `µL` for the markers `Volume` and `VolumetricFlow` themselves. Any other unit of the dimension was
-/// spelled by its author (`Per<Volume, Second>`, a kind of its own, `Litre`, which has its own prefixes) and keeps its
-/// spelling.
-fn litre<'t, E: Tree<'t>>(k: i8, unit: &E) -> Option<Moved<'t>> {
+/// `L`, `mL` and `µL` read on the markers `Volume` and `VolumetricFlow` themselves, which `{}` writes in cubic metres:
+/// what follows the metres in the symbol (`""`, `/s`). Any other unit of the dimension was spelled by its author
+/// (`Per<Volume, Second>`, a kind of its own, `Litre`, which has its own prefixes) and reads in its own spelling.
+pub(crate) fn litre_rest<'t, E: Tree<'t>>(unit: &E) -> Option<&'t str> {
     let Node::Named {
         crate_name: Some(env!("CARGO_CRATE_NAME")),
         name,
@@ -716,13 +769,7 @@ fn litre<'t, E: Tree<'t>>(k: i8, unit: &E) -> Option<Moved<'t>> {
     ) {
         return None;
     }
-    let litres = match k {
-        -3 => "L",
-        -6 => "mL",
-        -9 => "µL",
-        _ => return None,
-    };
-    Some(Moved::Litre(litres, symbol.strip_prefix("m³")?))
+    symbol.strip_prefix("m³")
 }
 
 /// A quotient with a plain numerator: a marker's `S/m` or a tree's `Per<Decibel, Meter>`, taken apart.
@@ -930,43 +977,85 @@ fn per_litre<'t>(k: i8, q: &Quotient<'_>) -> Option<Moved<'t>> {
     Some(Moved::Quotient(head, num, "", "L"))
 }
 
-/// `n` when the symbol of `e` starts with mⁿ, a metre, for `n` of 2 or 3, with nothing before it that a prefix would
-/// have to go past (a parenthesis, as in `(m³/s)/s`).
+/// The first factor of a unit when it has a power other than 1: [powered].
+struct Powered {
+    /// The power: 2 for `m²/s`, -1 for `m⁻¹`.
+    n: i8,
+    /// Whether the factor is the metre, which takes the prefixes people use with each power.
+    metre: bool,
+    /// The prefixes of the factor where it is a named unit of its own (`V` in `V²`); `None` where the power is part
+    /// of a named unit's symbol, whose first factor only the metre's dimension identifies.
+    prefixes: Option<PrefixPolicy>,
+}
+
+/// The first factor of `e` and its power, where the symbol starts with a unit to a power other than 1 and nothing
+/// before it that a prefix would have to go past (a parenthesis, as in `(m³/s)/s`): `m` and 3 in `m³/s` or a tree
+/// `Pow<Meter, 3>`, `V` and 2 in `Pow<Volt, 2>`. A named unit's symbol counts only where its first factor is the metre
+/// and the dimension says so.
 #[expect(
     clippy::arithmetic_side_effects,
     reason = "depth < MAX_UNIT_DEPTH, checked first"
 )]
-fn metre_power<'t, E: Tree<'t>>(e: &E, depth: usize) -> Option<i8> {
+fn powered<'t, E: Tree<'t>>(e: &E, depth: usize) -> Option<Powered> {
     if depth >= MAX_UNIT_DEPTH {
         return None;
     }
     match e.node()? {
         Node::Named { symbol, dim, .. } => {
-            let n = match symbol.split(['/', '·']).next()? {
-                "m²" => 2,
-                "m³" => 3,
-                _ => return None,
-            };
-            (dim?.m() == Exp::int(n)).then_some(n)
+            let lead = symbol.split(['/', '·']).next()?;
+            let n = superscript_power(lead.strip_prefix('m')?)?;
+            (n != 1 && dim?.m() == Exp::int(n)).then_some(Powered {
+                n,
+                metre: true,
+                prefixes: None,
+            })
         }
-        Node::Pow(a, n @ (2 | 3)) => match a.node()? {
+        Node::Pow(a, n) if n != 0 && n != 1 => match a.node()? {
             Node::Named {
-                symbol: "m",
+                symbol,
+                names,
                 dim: Some(dim),
                 ..
-            } if dim.m() == Exp::ONE => Some(n),
+            } if !symbol.is_empty() && crate::names::is_atom(symbol) => Some(Powered {
+                n,
+                metre: symbol == "m" && dim.m() == Exp::ONE,
+                prefixes: names.map(|names| names.prefixes),
+            }),
             _ => None,
         },
         // as write_symbol parenthesises them
-        Node::Div(a, _) if !matches!(a.node()?, Node::Div(..)) => metre_power(&a, depth + 1),
+        Node::Div(a, _) if !matches!(a.node()?, Node::Div(..)) => powered(&a, depth + 1),
         Node::Mul(a, _)
             if a.node()
                 .is_some_and(|n| !is_compound(&n) || matches!(n, Node::Mul(..))) =>
         {
-            metre_power(&a, depth + 1)
+            powered(&a, depth + 1)
         }
         _ => None,
     }
+}
+
+/// The power of a unit's first factor and whether it is the metre: 2 and `true` for `m²/s`, 2 and `false` for `V²`,
+/// 1 and `false` for `m/s` or a unit whose first factor has no power a prefix could go inside ([powered]).
+pub(crate) fn lead_power<'t, E: Tree<'t>>(e: &E) -> (i8, bool) {
+    powered(e, 0).map_or((1, false), |p| (p.n, p.metre))
+}
+
+/// The power `s` writes in superscripts, `⁻²` is -2; `None` for anything else, nothing included.
+fn superscript_power(s: &str) -> Option<i8> {
+    let (neg, digits) = match s.strip_prefix('⁻') {
+        Some(rest) => (true, rest),
+        None => (false, s),
+    };
+    if digits.is_empty() {
+        return None;
+    }
+    let mut n: i8 = 0;
+    for c in digits.chars() {
+        let d = EXPONENT.iter().take(10).position(|&x| x == c)?;
+        n = n.checked_mul(10)?.checked_add(i8::try_from(d).ok()?)?;
+    }
+    if neg { n.checked_neg() } else { Some(n) }
 }
 
 #[expect(
@@ -1010,9 +1099,10 @@ fn same_at<'s, 't, A: Tree<'s>, B: Tree<'t>>(a: &A, b: &B, depth: usize) -> bool
 }
 
 /// The prefix and the unit's symbol, as written after a number: ` mV`, ` kg`, ` %` for a ratio in `Centi`,
-/// ` k(N·m/(rad/s))` for a compound unit. A power of ten on square or cubic metres goes inside where people write it
-/// so: ` mm²` for `Micro` on m², ` cm³/kg` for `Micro` on m³/kg, and the markers `Volume` and `VolumetricFlow` are in
-/// litres from 10⁻³ down to 10⁻⁹ (` mL/s`). A scale on a quotient goes where people write it: ` dB/km`, ` mg/L`, ` µS/cm`.
+/// ` k(N·m/(rad/s))` for a compound unit, ` mN·m` for a product whose first factor takes the prefix. A power of ten on
+/// a unit with a power goes inside where people write it so: ` mm²` for `Micro` on m², ` cm³` and
+/// ` cm³/kg` for `Micro` on m³ and m³/kg, ` mV²` for `Micro` on V². A scale on a quotient goes where people write it:
+/// ` dB/km`, ` mg/L`, ` µS/cm`.
 pub fn write_unit<'t, E: Tree<'t>>(
     prefix: Prefix,
     unit: &E,
@@ -1023,7 +1113,6 @@ pub fn write_unit<'t, E: Tree<'t>>(
             write!(f, " {}", p.symbol())?;
             return write_symbol(unit, f, 0);
         }
-        Some(Moved::Litre(litres, rest)) => return write!(f, " {litres}{rest}"),
         Some(Moved::Quotient(head, num, under, den)) => {
             return write!(f, " {head}{num}/{under}{den}");
         }
