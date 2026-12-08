@@ -1,4 +1,6 @@
-## Unreleased
+## [Unreleased]
+
+## [0.1.1] - 2026-12-08
 
 ### 🚀 Features
 
@@ -960,4 +962,3 @@ firmware that only needs units in its types builds without it; the bytes don't d
 - `CodecShape` has a new variant, `MantissaExponent` (LVL-13, P2401#10nov-2121b): a `match` on `CodecShape` outside the crate needs an arm for it.
 - `constants::Z0` is `constants::ETA0` (CPX-7, P2401#11nov-1351): the impedance of free space μ₀c, η₀, under a name of its own. `exact_units::Z0` is a line's reference impedance (50 Ω), a different quantity, and one name for both read two ways (rule 5 of "What exact means"). Replace `constants::Z0` with `constants::ETA0`; the value is the same expression.
 - `Exact`, `Fraction` and `BigFraction` write a repetend in brackets, `333.[3] kHz`, `0.1[6]`, and read it so (IO-14). Digits in parentheses after a number (`333.(3)`, `6.67430(15)`, `1600(7)`) are refused with an error that names both readings: in CODATA's and the GUM's notation they are a standard uncertainty, not a repetend. Text and serde written with `(..)` no longer read; write `[..]`.
-

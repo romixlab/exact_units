@@ -1,6 +1,6 @@
 [package]
 name = "exact_units"
-version = "0.1.0"
+version = "0.1.1"
 authors = ["Roman Isaikin <romix.lab@gmail.com>"]
 description = "Units of measure fixed at compile time: dimensions, exact scales and numbers with their unit in the type, no_std and no alloc"
 edition = "2024"
