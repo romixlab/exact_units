@@ -123,7 +123,7 @@ pub(crate) fn written(x: Fraction) {
 }
 
 /// What `format` writes of `x`, every digit, reads back as `x`: in a unit that takes prefixes, in one that takes
-/// none, where a power of ten after the digits stands for the prefix (`1e−9 min`), and without a unit.
+/// none, where a power of ten after the digits stands for the prefix (`1e−9 min`), without a unit, and readable.
 fn formatted(x: Fraction) {
     for f in [Format::new(), Format::new().minus(Minus::Sign)] {
         reads_back(
@@ -139,6 +139,29 @@ fn formatted(x: Fraction) {
             &f.value(x, &Ratio::EXPR).to_string(),
         );
         reads_back(&x, &f.value(x, &NoUnit).to_string());
+    }
+    readable(x);
+}
+
+/// What a readable `format` writes of `x` seconds (`1 d`, `90 min`, `250 ms`) reads back by the `Registry` as `x`,
+/// and so do `x` bytes (`8 GiB`, `1.5 kB`) where the bytes are built.
+fn readable(x: Fraction) {
+    let tables = [exact_units::units::ALL];
+    let registry = exact_units::Registry::new(&tables);
+    let f = Format::new().readable();
+    let text = f.value(x, &Second::EXPR).to_string();
+    match registry.parse::<Second>(&text) {
+        Ok(y) => assert_eq!(y, Exact::<Second>::of(x), "{text:?}"),
+        Err(e) => panic!("{x:?} s wrote {text:?}, which doesn't read: {e:?}"),
+    }
+    #[cfg(feature = "information")]
+    {
+        use exact_units::units::Byte;
+        let text = f.value(x, &Byte::EXPR).to_string();
+        match registry.parse::<Byte>(&text) {
+            Ok(y) => assert_eq!(y, Exact::<Byte>::of(x), "{text:?}"),
+            Err(e) => panic!("{x:?} B wrote {text:?}, which doesn't read: {e:?}"),
+        }
     }
 }
 

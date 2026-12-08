@@ -10,6 +10,7 @@
 - `Format::number`: the number alone, in the prefix and digits chosen for its unit (IO-21).
 - `format::NoUnit` and a power of ten after the digits where no prefix fits: `561e−9`, `1e−6 °` (IO-21).
 - `Format::over_step`: a range's decimals from a step, so neighbouring values read apart (IO-21).
+- `Format::readable`: `1 d`, `90 min`, `8 GiB` where they have fewer decimals than the chosen prefix (IO-23).
 - Every number reader takes U+2212 in an exponent: `561e−9` reads back (IO-21).
 - `Format::digit_choice`, `decimals` and `fixed_prefix`: read what a format holds (IO-21).
 - `Exact`'s `{}` and `auto_prefix` pick prefixes on powers and products: `740.1 mm²`, `61.3 cm³`, `12.5 mN·m` (UNIT-22).

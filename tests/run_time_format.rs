@@ -554,3 +554,115 @@ fn getters_after_over_step() {
     assert_eq!(f.fixed_prefix(), Some(Prefix::Milli));
     assert_eq!(f.value(0.0125, &Volt::EXPR).to_string(), "12.500000 mV");
 }
+
+/// A readable format: each value in the unit and prefix with the fewest decimals, read back by the `Registry` as the
+/// same value (`str::parse` of an `Exact<Second>` reads `s` and its prefixes only).
+fn readable<U: Unit>(x: i64) -> String {
+    let shown = Format::new().readable().value(x, &U::EXPR).to_string();
+    let tables = [units::ALL];
+    let back: Exact<U> = Registry::new(&tables)
+        .parse(&shown)
+        .unwrap_or_else(|e| panic!("{shown:?} by the Registry: {e:?}"));
+    assert_eq!(back, Exact::<U>::int(i128::from(x)), "{shown}");
+    shown
+}
+
+#[test]
+fn a_readable_time_from_a_minute_up_takes_min_h_or_d() {
+    let shown: Vec<String> = [
+        59,
+        60,
+        65,
+        90,
+        120,
+        300,
+        600,
+        1_000,
+        1_800,
+        3_600,
+        5_400,
+        86_400,
+        315_360_000,
+    ]
+    .into_iter()
+    .map(readable::<units::Second>)
+    .collect();
+    assert_eq!(
+        shown,
+        [
+            "59 s", "1 min", "65 s", "90 s", "2 min", "5 min", "10 min", "1000 s", "30 min", "1 h",
+            "90 min", "1 d", "3650 d"
+        ]
+    );
+    let f = Format::new().readable();
+    assert_eq!(
+        f.value(0.25, &units::Second::EXPR).to_string(),
+        "250 ms",
+        "below a minute as before"
+    );
+    assert_eq!(f.value(-7_200, &units::Second::EXPR).to_string(), "-2 h");
+    assert_eq!(f.value(0, &units::Second::EXPR).to_string(), "0 s");
+    assert_eq!(
+        f.prefix(Prefix::Kilo)
+            .value(3_600, &units::Second::EXPR)
+            .to_string(),
+        "3.6 ks",
+        "a prefix set by hand"
+    );
+    assert_eq!(
+        Format::new().value(3_600, &units::Second::EXPR).to_string(),
+        "3.6 ks",
+        "only when asked for"
+    );
+}
+
+#[test]
+fn a_readable_time_keeps_the_format_s_digits_and_width() {
+    let f = Format::new().readable().digits(Digits::Decimals(1));
+    assert_eq!(f.value(5_400, &units::Second::EXPR).to_string(), "90.0 min");
+    assert_eq!(
+        format!(
+            "{:>8}",
+            Format::new().readable().value(600, &units::Second::EXPR)
+        ),
+        "  10 min"
+    );
+}
+
+#[cfg(feature = "information")]
+#[test]
+fn a_readable_size_takes_a_binary_prefix_where_it_is_whole() {
+    let shown: Vec<String> = [
+        1_000,
+        1_024,
+        1_500,
+        4_096,
+        65_536,
+        1_048_576,
+        2_048_000,
+        8_589_934_592,
+        68_719_476_736,
+    ]
+    .into_iter()
+    .map(readable::<units::Byte>)
+    .collect();
+    assert_eq!(
+        shown,
+        [
+            "1 kB", "1 KiB", "1.5 kB", "4 KiB", "64 KiB", "1 MiB", "2.048 MB", "8 GiB", "64 GiB"
+        ]
+    );
+    let rate = units::BytePerSecond::EXPR;
+    assert_eq!(
+        Format::new().readable().value(16_384, &rate).to_string(),
+        "16 KiB/s"
+    );
+    assert_eq!(
+        Format::new()
+            .readable()
+            .value(4_096, &Volt::EXPR)
+            .to_string(),
+        "4.096 kV",
+        "no binary prefix on a volt"
+    );
+}

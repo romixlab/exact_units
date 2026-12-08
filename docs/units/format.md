@@ -83,6 +83,30 @@ A value keeps the unit it comes with. A volume in cubic metres stays in cubic me
 
 `Format::prefix` sets the prefix by hand instead. It is a scale on the whole unit, as `Exact::in_prefix` takes it: `Prefix::Micro` on `m²` writes `mm²`. A prefix that the unit takes only in parentheses, such as milli on `m²`, writes the value in the unit itself, because the `Registry` reads no prefix in parentheses.
 
+## Units a person reads
+
+A settings window or a status line shows one value at a time to a person, who reads `1 d` faster than `86.4 ks` and `8 GiB` faster than `8.589934592 GB`. `Format::readable` asks for that. It compares the prefix chosen above with a few other forms and takes the one whose number has the fewest decimals. A repeating decimal never wins. On a tie it takes the larger unit, and between a decimal and a binary prefix the decimal one.
+
+- A unit that takes binary prefixes (`B`, `bit`, `B/s`) may also be written in kibi to tebi, where that puts the number from 1 to under 1024. 4096 bytes are `4 KiB`; 1500 bytes stay `1.5 kB`, since 1.46484375 KiB has more decimals.
+- The second, from a minute up, may also be written in minutes, hours or days, and never in a prefix above the second. 600 s is `10 min`, 5400 s `90 min` (1.5 h has a decimal more), and 1000 s stays `1000 s`, since 16.[6] min repeats. Below a minute, the prefix is chosen as above: `250 ms`.
+
+This is the one place where a value leaves the unit it comes with: the minute is another unit of the same dimension, and the value is converted to it exactly. The `Registry` reads every form back to the same value. A prefix set by hand or fixed for a range is written as it is, since a column keeps one unit for every row.
+
+```rust
+use exact_units::format::Format;
+use exact_units::units::{Byte, Second};
+use exact_units::Unit;
+
+let f = Format::new().readable();
+assert_eq!(f.value(86_400, &Second::EXPR).to_string(), "1 d");
+assert_eq!(f.value(5_400, &Second::EXPR).to_string(), "90 min");
+assert_eq!(f.value(1_000, &Second::EXPR).to_string(), "1000 s");
+assert_eq!(f.value(0.25, &Second::EXPR).to_string(), "250 ms");
+assert_eq!(f.value(8_589_934_592_i64, &Byte::EXPR).to_string(), "8 GiB");
+assert_eq!(f.value(1_500, &Byte::EXPR).to_string(), "1.5 kB");
+assert_eq!(Format::new().value(86_400, &Second::EXPR).to_string(), "86.4 ks");
+```
+
 ## Digits
 
 `Digits` says how many digits a value gets: `All`, a number of `Decimals` after the point, or a number of `Significant` digits. The rounding is to the nearest and a tie to even, on the exact value of the number: for a float that is its binary value, not a decimal near it. A value that rounds to zero is written without a sign.

@@ -98,6 +98,8 @@ pub struct Format {
     width: Option<(u8, Pad)>,
     /// Any prefix the unit takes, in parentheses too (`m(m²)`), as a typed value's `in_prefix` writes it.
     any_prefix: bool,
+    /// The unit and prefix a person reads best, [readable](Self::readable).
+    readable: bool,
 }
 
 impl Default for Format {
@@ -117,6 +119,7 @@ impl Format {
             exp: None,
             width: None,
             any_prefix: false,
+            readable: false,
         }
     }
 
@@ -196,6 +199,61 @@ impl Format {
     #[must_use]
     pub const fn fixed_prefix(&self) -> Option<Prefix> {
         self.prefix
+    }
+
+    /// With the unit and prefix a person reads best where the prefix is chosen per value, for a setting or a status
+    /// line rather than a column. Of the prefix [value](Self::value) chooses and the forms below, the one whose number
+    /// writes in the fewest decimals, a repeating one never; on a tie, the larger unit, and of a decimal and a binary
+    /// prefix, the decimal one.
+    ///
+    /// - A unit that takes binary prefixes (`B`, `bit`, `B/s`) also in kibi to tebi, where that puts the number from 1
+    ///   to under 1024: 8589934592 B is `8 GiB`, not `8.589934592 GB`; 1500 B stays `1.5 kB`.
+    /// - The second, from a minute up, also in `min`, `h` and `d`, and never in a prefix above the unit: 86400 s is
+    ///   `1 d`, 600 s `10 min`, 90 s `90 s` (1.5 min has a decimal more), 1000 s `1000 s`, not `1 ks`.
+    ///
+    /// The text reads back: the [Registry](crate::Registry) reads every form. A prefix set by hand
+    /// ([prefix](Self::prefix)) or fixed for a range ([over](Self::over)) is written as it is.
+    ///
+    /// ```
+    /// # #[cfg(all(feature = "time", feature = "information"))] {
+    /// use exact_units::format::Format;
+    /// use exact_units::{Unit, units::{Byte, Second}};
+    ///
+    /// let f = Format::new().readable();
+    /// assert_eq!(f.value(86_400, &Second::EXPR).to_string(), "1 d");
+    /// assert_eq!(f.value(90, &Second::EXPR).to_string(), "90 s");
+    /// assert_eq!(f.value(0.25, &Second::EXPR).to_string(), "250 ms");
+    /// assert_eq!(f.value(8_589_934_592_i64, &Byte::EXPR).to_string(), "8 GiB");
+    /// assert_eq!(f.value(1_500, &Byte::EXPR).to_string(), "1.5 kB");
+    /// # }
+    /// ```
+    #[must_use]
+    pub const fn readable(self) -> Self {
+        Format {
+            readable: true,
+            ..self
+        }
+    }
+
+    /// The form [readable](Self::readable) writes `x` of `unit` in, where it differs from the one
+    /// [value](Self::value) chooses; `None` where it doesn't, or the format is not readable.
+    fn readable_form<'t, E: Tree<'t>>(&self, x: Value, unit: &E) -> Option<Readable> {
+        if !self.readable || self.prefix.is_some() {
+            return None;
+        }
+        let exact = match x {
+            Value::Exact(v) => v,
+            Value::Float(v) => Fraction::from_f64(v)?,
+        };
+        if exact.is_zero() {
+            return None;
+        }
+        #[cfg(feature = "time")]
+        if crate::tree::same(unit, &<crate::units::Second as crate::Unit>::EXPR) {
+            return readable_time(exact);
+        }
+        let binary = self.fit(Prefix::Kibi, unit) == Prefix::Kibi;
+        binary.then(|| readable_binary(exact, unit)).flatten()
     }
 
     /// [prefix](Self::prefix), and a prefix that the unit takes only in parentheses written so: `5 m(m²)`, as a
@@ -476,6 +534,73 @@ impl Format {
     }
 }
 
+/// A form [Format::readable] writes a value in.
+#[derive(Copy, Clone)]
+enum Readable {
+    /// The unit given, in this prefix.
+    Prefix(Prefix),
+    /// Another unit of the same dimension and the value in it, without a prefix: `10 min`.
+    #[cfg(feature = "time")]
+    Unit(&'static crate::UnitExpr, Fraction),
+}
+
+/// The decimals `x` writes in, `None` for a repeating decimal or one past the room.
+fn decimals(x: Fraction) -> Option<usize> {
+    Expansion::of(x.abs(), 0)
+        .filter(Expansion::ends)
+        .map(|e| e.decimals())
+}
+
+/// The form of [Format::readable] for a whole number of a binary prefix: the binary prefix from 1 to under 1024 that
+/// writes `x` in fewer decimals than the decimal prefix [choose::choose] picks.
+fn readable_binary<'t, E: Tree<'t>>(x: Fraction, unit: &E) -> Option<Readable> {
+    let decimal = choose::choose(unit, Value::Exact(x).decade(Digits::All));
+    let fewest = value_in(&x, decimal)
+        .and_then(decimals)
+        .unwrap_or(usize::MAX);
+    [Prefix::Kibi, Prefix::Mebi, Prefix::Gibi, Prefix::Tebi]
+        .into_iter()
+        .filter_map(|p| {
+            let v = value_in(&x, p)?.abs();
+            let in_range = v >= Fraction::int(1) && v < Fraction::int(1024);
+            in_range.then(|| Some((decimals(v)?, p))).flatten()
+        })
+        .filter(|(d, _)| *d < fewest)
+        .min_by_key(|(d, _)| *d)
+        .map(|(_, p)| Readable::Prefix(p))
+}
+
+/// The form of [Format::readable] for a time in seconds: from a minute up, of `s`, `min`, `h` and `d` the one with the
+/// fewest decimals, the larger on a tie; below, none.
+#[cfg(feature = "time")]
+fn readable_time(x: Fraction) -> Option<Readable> {
+    use crate::Unit as _;
+    use crate::units::{Day, Hour, Minute};
+    if x.abs() < Fraction::int(60) {
+        return None;
+    }
+    let units: [(&'static crate::UnitExpr, i128); 3] =
+        [(Minute::EXPR, 60), (Hour::EXPR, 3_600), (Day::EXPR, 86_400)];
+    let mut best = (
+        decimals(x).unwrap_or(usize::MAX),
+        Readable::Prefix(Prefix::Unit),
+    );
+    for (expr, seconds) in units {
+        let Some(v) = x.checked_div_int(seconds) else {
+            continue;
+        };
+        if v.abs() < Fraction::int(1) {
+            continue;
+        }
+        if let Some(d) = decimals(v)
+            && d <= best.0
+        {
+            best = (d, Readable::Unit(expr, v));
+        }
+    }
+    Some(best.1)
+}
+
 /// How a [Format] writes one value, from [Format::resolve].
 #[derive(Copy, Clone)]
 struct Resolved {
@@ -663,6 +788,30 @@ impl<'t, E: Tree<'t>> fmt::Display for Formatted<'_, E> {
             style.unsigned_zero = false;
             let name = if x.is_nan() { "NaN" } else { "inf" };
             return number::write_signed(f, x < 0.0, &style, &name, &shown(Prefix::Unit));
+        }
+        let plain = Format {
+            readable: false,
+            ..self.format
+        };
+        match self.format.readable_form(self.value, self.unit) {
+            Some(Readable::Prefix(p)) => {
+                let shown = Formatted {
+                    format: plain.prefix(p),
+                    ..*self
+                };
+                return fmt::Display::fmt(&shown, f);
+            }
+            #[cfg(feature = "time")]
+            Some(Readable::Unit(expr, v)) => {
+                let shown = Formatted {
+                    format: plain.prefix(Prefix::Unit),
+                    value: Value::Exact(v),
+                    unit: &expr,
+                    with_unit: self.with_unit,
+                };
+                return fmt::Display::fmt(&shown, f);
+            }
+            None => {}
         }
         let r = self.format.resolve(self.value, digits, self.unit);
         style.exp = r.exp;

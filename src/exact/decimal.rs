@@ -183,6 +183,11 @@ impl Expansion {
     pub(crate) fn ends(&self) -> bool {
         self.rep.is_none()
     }
+
+    /// How many digits are after the point.
+    pub(crate) fn decimals(&self) -> usize {
+        self.len.saturating_sub(self.point)
+    }
 }
 
 impl fmt::Display for Expansion {
