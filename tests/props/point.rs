@@ -93,10 +93,6 @@ pub(crate) fn converts<O1, P1, T1, O2, P2, T2>(
 }
 
 /// The same conversion for floats: within the error of the arithmetic, reduced into `[0, m)` for a modulo origin.
-#[expect(
-    clippy::expect_used,
-    reason = "a float point always converts to a float"
-)]
 pub(crate) fn converts_float<O1, P1, T1, O2, P2>(
     x: f64,
     from: Side,

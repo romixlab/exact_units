@@ -115,10 +115,6 @@ mod tests {
     }
 
     /// The reference order of `t` steps of `num_s / den_s` against `num · 10^exp`.
-    #[expect(
-        clippy::panic,
-        reason = "the walks choose literals whose reference fits i128; a panic fails the test"
-    )]
     fn want(t: i16, num_s: i128, den_s: i128, num: i64, exp: i16) -> Ordering {
         order(t.into(), num_s, den_s, num, exp).unwrap_or_else(|| panic!("{t} against {num}e{exp}"))
     }

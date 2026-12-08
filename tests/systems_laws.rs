@@ -5,7 +5,6 @@
 //! Gaussian has a unit for every value of the law. Every row against the review's table, and Natural's
 //! `set_to_one` against its rule.
 #![cfg(feature = "systems")]
-#![expect(clippy::expect_used, reason = "a test fails by panicking")]
 
 use core::f64::consts::PI;
 use exact_units::constants::{Ampere1948, C, Codata2018, Codata2022, Constants, E, EPSILON0};

@@ -29,12 +29,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test adds string offsets and small exponents, which fit"
 )]
-#![expect(
-    clippy::unwrap_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    reason = "the generator's helpers fail the test by panicking, on source that isn't in the shape they read"
-)]
 
 #[path = "../macros/src/pure/entry.rs"]
 mod entry;

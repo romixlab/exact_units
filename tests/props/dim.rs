@@ -41,7 +41,6 @@ fn name(i: u8) -> MarkerId<'static> {
 /// Two single bases `a` and `b` (indices into [NAMES], exponents in halves) multiplied or divided, in `const` code:
 /// the result has the exponent `ea ± eb` of a base both name, `ea` and `±eb` of two bases, refused exactly when one of
 /// those leaves an `i8` of halves; its true exponents are `exps`, untouched.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) fn pair(a: (u8, i8), b: (u8, i8), exps: [i8; MAX_TRUE_BASES], div: bool) {
     let (na, nb) = (name(a.0), name(b.0));
     let base = |n, h| {
@@ -180,7 +179,6 @@ fn owned(t: &Tree) -> Option<exact_units::DimOwned> {
 }
 
 /// A tree adds up as its plain sums do, through every reader, and is the same as another exactly when the sums agree.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) fn tree(t: &Tree, other: &Tree) {
     let want = reference(t);
     let Some(d) = build(t) else {

@@ -23,7 +23,6 @@ type Temp = Niched<Fixed<Ratio, One, i8, Range<-127, 20>>, Null<127>>;
 type Law = Coded<MuLawSingleZero>;
 
 /// The owned explained read of `bytes` as `T`, which must fail.
-#[expect(clippy::panic, reason = "a test fails by panicking")]
 fn refused<T: DeserializeShrinkWrapOwned + core::fmt::Debug>(bytes: &[u8]) -> ReadError {
     match <T as DeserializeShrinkWrapOwned>::from_ww_bytes_explained(bytes) {
         Ok(v) => panic!("{v:?} read from {bytes:02x?}"),
@@ -40,10 +39,6 @@ fn refused<T: DeserializeShrinkWrapOwned + core::fmt::Debug>(bytes: &[u8]) -> Re
 }
 
 /// The bytes of `x`.
-#[expect(
-    clippy::expect_used,
-    reason = "a test helper: a failed write fails the test"
-)]
 fn bytes_of<T: SerializeShrinkWrap>(x: &T) -> Vec<u8> {
     let mut buf = [0u8; 64];
     x.to_ww_bytes(&mut buf).expect("writes").to_vec()
@@ -182,10 +177,6 @@ impl Default for PlainSettings {
 }
 
 /// The settings with one field changed, as bytes.
-#[expect(
-    clippy::expect_used,
-    reason = "a test helper: a failed write fails the test"
-)]
 fn settings_with(change: impl FnOnce(&mut PlainSettings)) -> Vec<u8> {
     let mut s = PlainSettings::default();
     change(&mut s);

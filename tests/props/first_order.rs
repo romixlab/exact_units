@@ -6,11 +6,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test computes with the values it chose, which fit; an overflow fails the test"
 )]
-#![expect(clippy::panic, reason = "a property fails by panicking")]
-#![expect(
-    clippy::expect_used,
-    reason = "a property fails by panicking where a step it needs refuses"
-)]
 
 use super::reference::MODES;
 use exact_units::prefix::One;

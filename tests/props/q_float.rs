@@ -222,10 +222,6 @@ mod tests {
     }
 
     /// `t` radians against `deg` degrees, as far as 37 digits of π decide; `None` for NaN.
-    #[expect(
-        clippy::panic,
-        reason = "the walks choose literals 37 digits of π decide; a panic fails the test"
-    )]
     fn against_degrees(t: f64, deg: i64) -> Option<Ordering> {
         if t.is_nan() || t.is_infinite() {
             return order(t, 1, 1, 0, 0);

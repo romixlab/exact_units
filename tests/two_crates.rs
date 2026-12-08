@@ -1,7 +1,6 @@
 //! Two crates, `rpm_a` and `rpm_b` (tests/fixtures), declare the same `unit!` line `Rpm`: two units that print the
 //! same, each with its own identity. A `Ref` to each resolves through a table that lists both, a `Def` of a unit no
 //! table lists reads alone, and compacting turns only what a table lists into a `Ref`.
-#![expect(clippy::unwrap_used, reason = "a test fails by panicking")]
 
 use exact_units::units::{self, Per, Second};
 use exact_units::{

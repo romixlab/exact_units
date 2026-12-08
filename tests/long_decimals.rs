@@ -7,10 +7,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test steps through the bytes of a line, far below usize::MAX"
 )]
-#![expect(
-    clippy::unwrap_used,
-    reason = "the test fails by panicking, on a file it can't read"
-)]
 
 use std::fs;
 use std::path::{Path, PathBuf};

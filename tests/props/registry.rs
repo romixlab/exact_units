@@ -3,7 +3,6 @@
 //! dimension expected; a quantity that reads writes text that reads back to the same exact value. Every unit of the
 //! crate, with every prefix it takes, reads back from what each `Notation` writes for it, at its exact scale, and
 //! from its English name. Strings, so no Kani proof; `fuzz/` runs the same functions (target `registry`).
-#![expect(clippy::panic, reason = "a property fails by panicking")]
 
 use exact_units::units::{self, Byte, Ohm, Second, Speed};
 use exact_units::{Exact, Registry, Unit, UnitExpr};

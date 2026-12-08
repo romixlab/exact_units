@@ -12,10 +12,6 @@ use std::path::Path;
 use std::process::Command;
 
 /// Panics, naming `rustup component add rust-src`, where the toolchain has no `rust-src`.
-#[expect(
-    clippy::expect_used,
-    reason = "a helper of the tests below: it fails them by panicking"
-)]
 fn require_rust_src() {
     let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
     let out = Command::new(rustc)

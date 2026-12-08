@@ -4,7 +4,6 @@
 //! digits, columns and `±` with k = 1 read the same. Any string at all into the concise, column and `±` readers: a
 //! refusal, or a value whose text reads back. Strings, so no Kani proof; `fuzz/` runs the same functions (target
 //! `uncertain_text`).
-#![expect(clippy::panic, reason = "a property fails by panicking")]
 #![expect(
     clippy::arithmetic_side_effects,
     reason = "the reference works on u64 digits, i8 exponents and up to 12 places: far inside i128 and usize"

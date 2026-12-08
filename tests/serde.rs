@@ -8,11 +8,6 @@
     feature = "information",
     feature = "counting"
 ))]
-#![expect(
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "a test fails by panicking"
-)]
 
 use core::fmt::Debug;
 use exact_units::complex::Polar;

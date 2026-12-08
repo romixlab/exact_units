@@ -1,7 +1,6 @@
 //! Units known only at run time (STD-37): `Dim` and `UnitDef` on the wire, `SIExpr`; golden bytes and round trips,
 //! and that each is shown like the typed unit it maps onto.
 #![cfg(all(feature = "std", feature = "quantities"))]
-#![expect(clippy::panic, reason = "a test fails by panicking")]
 #![expect(
     clippy::arithmetic_side_effects,
     reason = "a test counts tree levels far below usize::MAX"

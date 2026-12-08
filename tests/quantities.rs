@@ -4,11 +4,6 @@
 //! [units::TABLE], and by id through a table whose parents are ids too, as data read from an API model), each against
 //! the rules written out by hand in [TREE].
 #![cfg(feature = "std")]
-#![expect(clippy::expect_used, reason = "a test fails by panicking")]
-#![expect(
-    clippy::indexing_slicing,
-    reason = "the const items index their arrays below the lengths their loops run to"
-)]
 #![expect(
     clippy::option_option,
     reason = "const_add's own answer: unknown, two kinds, or the sum"

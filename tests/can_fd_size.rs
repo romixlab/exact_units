@@ -6,11 +6,6 @@
 //! (`rustup target add thumbv7em-none-eabihf`); CI's `test` job installs it.
 #![cfg(all(feature = "information", feature = "std"))]
 #![expect(
-    clippy::expect_used,
-    clippy::panic,
-    reason = "the test fails by panicking where the build or the ELF isn't what it reads"
-)]
-#![expect(
     clippy::arithmetic_side_effects,
     reason = "offsets within an ELF image of a few kB, which fit"
 )]

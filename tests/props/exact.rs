@@ -15,8 +15,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test computes with the values it chose, which fit; an overflow fails the test"
 )]
-#![expect(clippy::panic, reason = "a property fails by panicking")]
-#![expect(clippy::expect_used, reason = "a property fails by panicking")]
 
 #[cfg(not(kani))]
 use super::reference;
@@ -251,7 +249,6 @@ pub(crate) fn magnitude_fast(
 }
 
 #[cfg(not(kani))]
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) mod big {
     use super::super::reference;
     use core::cmp::Ordering;

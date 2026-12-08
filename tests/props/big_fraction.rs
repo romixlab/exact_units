@@ -7,8 +7,6 @@
     clippy::arithmetic_side_effects,
     reason = "the reference computes in BigRational, which doesn't overflow; Exact's operators give an Option"
 )]
-#![expect(clippy::panic, reason = "a property fails by panicking")]
-#![expect(clippy::expect_used, reason = "a property fails by panicking")]
 
 use super::exact::big::{big, fraction_of};
 use super::reference;

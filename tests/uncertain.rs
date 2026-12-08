@@ -1,11 +1,6 @@
 //! `Uncertain` (IO-11): a value and its standard uncertainty as the data tables print them, each form read exactly
 //! or refused by name, and written back exactly.
 #![cfg(all(feature = "time", feature = "dimensionless"))]
-#![expect(
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "a test fails by panicking"
-)]
 
 use exact_units::units::{Hertz, Ratio, Second};
 use exact_units::{Exact, ExactNum, Fraction, Prefix, Uncertain};

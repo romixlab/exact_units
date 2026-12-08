@@ -50,7 +50,6 @@ fn bases(rad: i8, bit: i8) -> &'static [BaseExp<'static>] {
 }
 
 /// A dimension of a system of the crate (`None`: SI) with exponents in halves, by symbol.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 fn dim_in(
     sys: Option<Sys>,
     exps: &[i32],
@@ -95,8 +94,6 @@ fn both(from: Side<'static>, to: Side<'static>) -> Result<Magnitude, BridgeError
 
 /// The SI dimension of exponents `exps` (halves) and an angle and a bit crosses into `sys` by the reference's rule
 /// and back by its reciprocal; a target one half off is refused.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
-#[expect(clippy::panic, reason = "a property fails by panicking")]
 pub(crate) fn round_trip(sys: Sys, exps: [i8; MAX_TRUE_BASES], rad: i8, bit: i8) {
     let list = bases(rad, bit);
     let si = dim_in(None, &exps.map(i32::from), list).expect("halves of an i8");
@@ -171,7 +168,6 @@ fn hash_of<T: core::hash::Hash>(x: &T) -> u64 {
 
 /// Distinguished bases alone are the same dimension in SI, Natural and Gaussian: `==`, `const_same` and `Hash`
 /// agree. With a true exponent of `e` halves on each system's first base, the three differ.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) fn neutral(rad: i8, bit: i8, e: i8) {
     let list = bases(rad, bit);
     let dims = [None, Some(Sys::Natural), Some(Sys::Gaussian)]
@@ -201,7 +197,6 @@ pub(crate) fn neutral(rad: i8, bit: i8, e: i8) {
 /// A dimension of each system goes through the wire and back, to the same bytes and the same system (SI for one
 /// without true exponents), and its owned mirror writes them too.
 #[cfg(all(feature = "std", feature = "shrink_wrap"))]
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) fn wire(sys: u8, exps: [i8; MAX_TRUE_BASES], rad: i8, bit: i8) {
     use shrink_wrap::prelude::*;
     let sys = match sys % 3 {
@@ -243,7 +238,6 @@ mod defs {
 
     /// A built-in system's definition goes through the wire, borrowed and owned, to the same bytes, and reads back
     /// the same bases, rule, rows (by id) and constants.
-    #[expect(clippy::expect_used, reason = "a test fails by panicking")]
     fn def(d: &SystemDef<'static>) {
         let mut buf = vec![0u8; 1 << 14];
         let bytes = d.to_ww_bytes(&mut buf).expect("encodes").to_vec();

@@ -175,7 +175,6 @@ type Spelled<'a> = (&'a [(u64, u32)], &'a [(u64, u32)]);
 type Atom = (Magnitude, Model);
 
 /// A list of `(prime, exponent)` as the model with every exponent times `sign`.
-#[expect(clippy::expect_used, reason = "the exponents of a test are small")]
 fn spelled(parts: &[(u64, u32)], sign: i32) -> Model {
     Model::of(
         &parts

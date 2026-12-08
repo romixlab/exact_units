@@ -56,10 +56,6 @@ fn ratio(from: Prefix, to: Prefix) -> Option<(i128, i128)> {
 /// `x` in units of `from`, in units of `to` as a `U` rounded by `r` and settled by `o`, against `x · num / den`
 /// rounded and settled by the reference, where that fits `i128`; `apply` is `Some` exactly where the quotient is
 /// whole and fits.
-#[expect(
-    clippy::expect_used,
-    reason = "a property fails by panicking: the prefixes drawn are known"
-)]
 pub(crate) fn rescales<U: Int + Into<i128>>(
     x: i64,
     from: Prefix,
@@ -92,10 +88,6 @@ pub(crate) fn rescales<U: Int + Into<i128>>(
 
 /// `x` at `prefix` as a `Fixed` of scale `P` and storage `T` ([Fixed::from_prefix]), and a stored `x` at `prefix`
 /// ([Fixed::to_prefix]), against `x · num / den` rounded and settled by the reference in `i128`, where that fits.
-#[expect(
-    clippy::expect_used,
-    reason = "a property fails by panicking: the scales of the tests are rational"
-)]
 pub(crate) fn fixed_rescales<P: FixedScale, T: Storage + Int + Into<i128> + TryFrom<i64>>(
     x: i64,
     prefix: Prefix,
@@ -151,10 +143,6 @@ pub(crate) fn min_max<U: Int + Into<i128>>() -> (i128, i128) {
 /// The floor `q` of `x` from `from` to `to` brackets the value, by the exact comparison (a multiplication only, not
 /// the division the conversion does): `q · to <= x · from < (q + 1) · to`. For any two prefixes, also those whose
 /// ratio is past `i128`.
-#[expect(
-    clippy::expect_used,
-    reason = "a property fails by panicking: the prefixes drawn are known"
-)]
 pub(crate) fn brackets(x: i64, from: Prefix, to: Prefix) {
     let r = from.ratio_to(to).expect("known prefixes");
     let Some(q) = r.apply_rounded::<i64, i64>(x, Rounding::Floor) else {

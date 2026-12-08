@@ -22,7 +22,6 @@ fn gcd(mut a: u128, mut b: u128) -> u128 {
 }
 
 /// `Ratio64::new(num, den)` is `num / den` in lowest terms, `None` exactly for a part of 0; `int(n)` is `n / 1`.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) fn constructs(num: u64, den: u64) {
     let got = Ratio64::new(num, den);
     if num == 0 || den == 0 {

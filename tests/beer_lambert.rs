@@ -6,7 +6,6 @@
     feature = "electrical",
     feature = "radiometric"
 ))]
-#![expect(clippy::unwrap_used, reason = "a test fails by panicking")]
 
 use core::f64::consts::LN_10;
 use exact_units::prefix::{Centi, Hecto, Micro, Milli, One};

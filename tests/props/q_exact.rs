@@ -2,7 +2,6 @@
 //! crate's own code, compiled in by path in `q_text`), folds the prefix into the number and gives `LiteralIn<N, E, S>::EXACT`,
 //! which is [Exact::from_literal]: here the reader and that function run at run time on the text a strategy draws,
 //! against `str::parse::<Exact<S>>` and against the digits times a power of ten in `i128`, where it fits.
-#![expect(clippy::panic, reason = "a property fails by panicking")]
 
 use crate::q_text::pure::grammar::{Unit as Read, literal};
 use crate::q_text::pure::model::Tok;

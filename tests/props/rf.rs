@@ -18,10 +18,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test computes with the values it chose, which fit; an overflow fails the test"
 )]
-#![expect(
-    clippy::unwrap_used,
-    reason = "a property fails by panicking on a value it knows is there"
-)]
 
 use super::reference::rf::{self as reference, Q};
 use exact_units::constants::{Ampere1948, C, Codata2018, Codata2022, EPSILON0, ETA0, K_B};

@@ -1,7 +1,6 @@
 //! Natural and Gaussian against SI: the crossings UNIT-9 promises, each with its exact factor, and the bridge read
 //! at run time against the one `const` code computes, for every row of Gaussian and every base of both rules.
 #![cfg(feature = "systems")]
-#![expect(clippy::expect_used, reason = "a test fails by panicking")]
 
 use exact_units::constants::{Ampere1948, C, Codata2018, Codata2022, E};
 use exact_units::prefix::{Femto, Kilo, Mega, Milli, One, Peta};

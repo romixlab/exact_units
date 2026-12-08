@@ -178,7 +178,6 @@ pub(crate) fn finite_operates(a: f32, b: f32) {
 
 /// The wire: the bytes of NaN are refused by a NaN-free type, read by a `MaybeNan` one; every other float reads back.
 #[cfg(feature = "shrink_wrap")]
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) fn wire(x: f32) {
     use shrink_wrap::prelude::*;
     let mut buf = [0u8; 16];
@@ -277,7 +276,6 @@ fn holds<T: exact_units::Storage + core::fmt::Debug, B: exact_units::Bounds<T>>(
 }
 
 #[cfg(feature = "shrink_wrap")]
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 fn wire_input<P, T, B>(data: &[u8])
 where
     P: 'static,
@@ -299,7 +297,6 @@ where
 
 /// A [MaybeNan] `f32` and `f64` read their bytes off the wire, NaN payloads and signs included, and write them back.
 #[cfg(feature = "shrink_wrap")]
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 fn wire_maybe_nan(data: &[u8]) {
     use shrink_wrap::prelude::*;
     let mut buf = [0u8; 16];
@@ -319,11 +316,6 @@ fn wire_maybe_nan(data: &[u8]) {
 /// `s` as JSON (a number) and as `with_unit` text: a NaN-free type holds no NaN; every value read writes and reads
 /// back, a NaN of a [MaybeNan] as a NaN.
 #[cfg(all(feature = "serde", feature = "std"))]
-#[expect(
-    clippy::expect_used,
-    clippy::panic,
-    reason = "a property fails by panicking"
-)]
 fn text_input<P, T, B>(s: &str)
 where
     P: exact_units::FixedScale,

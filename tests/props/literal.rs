@@ -230,7 +230,6 @@ pub(crate) fn float_from_decimal_is_nearest(num: i64, exp: i16) {
 /// A decimal written out parses back: `{num}e{exp}`, and with the point moved into the digits (`123.45e{exp + 2}`).
 /// `i64::MIN` is left out: its digits don't fit the positive `i64` the parser builds them in.
 #[cfg(not(kani))]
-#[expect(clippy::expect_used, reason = "an i64 has at most 19 digits")]
 pub(crate) fn parses(num: i64, exp: i16) {
     if num == i64::MIN {
         return;

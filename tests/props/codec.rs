@@ -10,8 +10,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test computes with the values it chose, which fit; an overflow fails the test"
 )]
-#![expect(clippy::panic, reason = "a property fails by panicking")]
-#![expect(clippy::expect_used, reason = "a property fails by panicking")]
 
 use exact_units::Rounding;
 use exact_units::codec::{Codec, Coded, MuLaw, MuLawSingleZero};
@@ -214,7 +212,6 @@ mod wire {
 
     const BUF: usize = 4096;
 
-    #[expect(clippy::expect_used, reason = "a property fails by panicking")]
     fn round_trips(original: &CodecDef<'_>) {
         let mut buf = vec![0u8; BUF];
         let bytes = original.to_ww_bytes(&mut buf).expect("encodes").to_vec();

@@ -6,7 +6,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test computes with the values it chose, which fit; an overflow fails the test"
 )]
-#![expect(clippy::expect_used, reason = "a property fails by panicking")]
 
 use crate::reference::settle;
 use crate::rounding::Int;

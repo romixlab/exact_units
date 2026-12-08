@@ -7,14 +7,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test computes with the values it chose, which fit; an overflow fails the test"
 )]
-#![expect(clippy::panic, reason = "a property fails by panicking")]
-#![cfg_attr(
-    not(any(kani, fuzzing)),
-    expect(
-        clippy::indexing_slicing,
-        reason = "a table of four the strategy picks from by a number below four"
-    )
-)]
 
 use exact_units::niche::{
     BothRails, Clip, Clipped, J1939U8, J1939U16, J1939U32, Niched, Niches, Null, Reading,

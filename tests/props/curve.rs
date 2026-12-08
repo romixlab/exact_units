@@ -6,7 +6,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test's codes and steps are small integers it chose"
 )]
-#![expect(clippy::unwrap_used, reason = "a property fails by panicking")]
 
 use crate::reference::curve::{encode_by_scan, pow};
 use exact_units::codec::video::{Hlg, Pq};

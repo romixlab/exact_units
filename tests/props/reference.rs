@@ -57,10 +57,6 @@ pub(crate) fn round_div(p: i128, d: i128, r: Rounding) -> i128 {
 /// Asserts that `q` is `p / d` rounded by `r` (`d > 0`), from what the mode promises rather than from a second
 /// rounding: Floor at or below, Ceil at or above, Truncate toward zero, each within one step; the nearest ones
 /// within half a step, a tie to the even neighbour, away from zero or toward +∞.
-#[expect(
-    clippy::expect_used,
-    reason = "a property fails by panicking: q · d past i128 is a result far off"
-)]
 pub(crate) fn assert_rounded(p: i128, d: i128, r: Rounding, q: i128) {
     // e = p - q·d: how far q·d is below p (negative: above)
     let qd = q.checked_mul(d).expect("q · d fits i128");
@@ -384,10 +380,6 @@ pub(crate) fn order_pow10(a: &num_rational::BigRational, n: i64, d: u32) -> core
 /// term once the terms fall by half or more, refined until the bounds leave `a` out. They always do for `y ≠ 0`, as
 /// `e^y` is irrational for a rational `y ≠ 0`; `y = 0` is 1. A gain is above 0, so `a <= 0` is below it.
 #[cfg(all(feature = "q", feature = "electrical", not(any(kani, fuzzing))))]
-#[expect(
-    clippy::panic,
-    reason = "a reference fails the test by panicking where 10000 terms don't decide"
-)]
 pub(crate) fn order_exp(
     a: &num_rational::BigRational,
     y: &num_rational::BigRational,
@@ -1072,7 +1064,6 @@ pub(crate) mod curve {
     /// `Light` domain takes the midpoint of the two lights). A tie goes by `r` on the steps from `zero`, as
     /// `round_div` rounds. `None` outside the lights.
     #[expect(
-        clippy::indexing_slicing,
         clippy::arithmetic_side_effects,
         reason = "i comes from rposition over lights and i + 1 is read only below its length; codes are small"
     )]
@@ -1214,10 +1205,6 @@ pub(crate) mod codata {
 
     /// A printed decimal as an exact rational, and the place of its last digit, `10^last`.
     #[cfg(not(any(kani, fuzzing)))]
-    #[expect(
-        clippy::expect_used,
-        reason = "the digits above are decimals; a typo fails the test"
-    )]
     pub(crate) fn exact(s: &str) -> (num_rational::BigRational, i128) {
         let (digits, pow10) = super::decimal(s).expect("CODATA's digits are a decimal");
         (pow10_rational(digits, pow10), pow10)

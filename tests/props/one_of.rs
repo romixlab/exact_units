@@ -62,7 +62,6 @@ set!(
 
 /// Every `u8`, ascending.
 #[expect(
-    clippy::indexing_slicing,
     clippy::cast_possible_truncation,
     reason = "a const item: i < 256 indexes the table and fits a u8"
 )]
@@ -78,7 +77,6 @@ const EVERY_U8: [u8; 256] = {
 
 /// Every `i8`, ascending.
 #[expect(
-    clippy::indexing_slicing,
     clippy::cast_possible_truncation,
     clippy::cast_possible_wrap,
     reason = "a const item: i < 256 indexes the table, and i - 128 is -128..=127, an i8"
@@ -95,7 +93,6 @@ const EVERY_I8: [i8; 256] = {
 
 /// 0, 3, 6, .. 1197.
 #[expect(
-    clippy::indexing_slicing,
     clippy::cast_possible_truncation,
     reason = "a const item: i < 400 indexes the table, and 3 * i <= 1197 fits a u16"
 )]
@@ -111,7 +108,6 @@ const THIRDS: [u16; 400] = {
 
 /// 0..=99, then 102, 105, .. 999.
 #[expect(
-    clippy::indexing_slicing,
     clippy::cast_possible_truncation,
     reason = "a const item: i < 400 indexes the table, and 3 * (i - 66) <= 999 fits a u16"
 )]

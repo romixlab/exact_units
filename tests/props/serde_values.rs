@@ -7,12 +7,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test computes with the values it chose, which fit; an overflow fails the test"
 )]
-#![expect(clippy::unwrap_used, reason = "a property fails by panicking")]
-#![expect(clippy::panic, reason = "a property fails by panicking")]
-#![expect(
-    clippy::indexing_slicing,
-    reason = "the bytes a buffer holds and the prefixes of a table the test sized; a wrong index fails the test"
-)]
 
 use core::fmt::Debug;
 use exact_units::decibel::Decibels;

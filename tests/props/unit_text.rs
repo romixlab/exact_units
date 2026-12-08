@@ -7,7 +7,6 @@
 //! The same for a scale on a quotient: for a list of units and every power of ten from 10⁻¹⁵ to 10¹⁵ the text reads back
 //! and means that power, by a reference that splits it at the `/`. A proptest draws the value, and draws spellings
 //! people write that `{}` doesn't, in a field of any scale.
-#![expect(clippy::expect_used, reason = "a test fails by panicking")]
 #![expect(
     clippy::arithmetic_side_effects,
     reason = "a test computes with small exponents it chose"

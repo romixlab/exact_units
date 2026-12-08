@@ -233,10 +233,6 @@ mod tests {
     }
 
     /// The reference order of point `t` against a literal.
-    #[expect(
-        clippy::panic,
-        reason = "the walks choose literals whose reference fits i128; a panic fails the test"
-    )]
     fn want(
         t: i16,
         step: Frac,

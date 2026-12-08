@@ -6,7 +6,6 @@
 //! `Fraction`'s decimal is a `BigFraction`'s too. What `format` writes of a `Fraction` reads back too, a power of ten
 //! after its digits included. Strings, so no Kani proof; `fuzz/` runs the same
 //! functions (target `exact_text`).
-#![expect(clippy::panic, reason = "a property fails by panicking")]
 
 use core::fmt::Display;
 use core::str::FromStr;

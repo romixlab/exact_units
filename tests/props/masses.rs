@@ -10,11 +10,6 @@
     clippy::arithmetic_side_effects,
     reason = "big rationals, which don't overflow"
 )]
-#![expect(clippy::panic, reason = "a property fails by panicking")]
-#![expect(
-    clippy::expect_used,
-    reason = "a property fails by panicking where a value it checks isn't there"
-)]
 
 use super::reference::codata::{self, CODATA_2018, CODATA_2022, Edition, Printed};
 use exact_units::constants::{

@@ -6,7 +6,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test computes with the values it chose, which fit; an overflow fails the test"
 )]
-#![expect(clippy::unwrap_used, reason = "a test fails by panicking")]
 
 use super::reference::round_div;
 use exact_units::prefix::{Micro, Milli, Nano, One};

@@ -5,10 +5,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test computes with the values it chose, which fit; an overflow fails the test"
 )]
-#![expect(
-    clippy::indexing_slicing,
-    reason = "the reference indexes digits it sized itself; a wrong index fails the test"
-)]
 
 use super::rounding::Int;
 use exact_units::units::Ratio;
@@ -16,10 +12,6 @@ use exact_units::{Fixed, FixedScale};
 
 /// `m / den` as decimal digits, exactly, by long division: the integer part and the digits after the point (none
 /// trailing 0), for a `den` of 2s and 5s only (below 2¹²⁴).
-#[expect(
-    clippy::expect_used,
-    reason = "a remainder below den, times 10, over den is a digit"
-)]
 pub(crate) fn exact_decimal(m: u128, den: u128) -> (String, String) {
     let mut frac = String::new();
     let mut r = m % den;

@@ -7,7 +7,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test computes with the values it chose, which fit; an overflow fails the test"
 )]
-#![expect(clippy::panic, reason = "a property fails by panicking")]
 
 use core::fmt::Debug;
 use exact_units::niche::{J1939U16, Niched, Null, Reading};
@@ -28,7 +27,6 @@ use shrink_wrap::series::{Series, SeriesOwned};
 const BUF: usize = 1 << 16;
 
 /// `x` encodes within its `MAX_SIZE` and decodes to itself, and encodes to the same bytes again.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) fn round_trip<T>(x: &T)
 where
     T: SerializeShrinkWrap + for<'i> DeserializeShrinkWrap<'i> + PartialEq + Debug,
@@ -74,7 +72,6 @@ pub(crate) fn numbers(x: i16, y: u32) {
     type Bounded = Fixed<Volt, Milli, i16, Range<-1000, 1000>>;
     let mut buf = [0u8; 8];
     let plain = Fixed::<Volt, Milli, i16>::new(x);
-    #[expect(clippy::expect_used, reason = "a property fails by panicking")]
     let bytes = plain.to_ww_bytes(&mut buf).expect("encodes").to_vec();
     match Bounded::try_new(x) {
         Ok(b) => {
@@ -94,7 +91,6 @@ pub(crate) fn numbers(x: i16, y: u32) {
     // a bounded index is the number on the wire too, read only within its bounds
     type Slot = Index<Sample, u32, Range<0, 1000>>;
     let mut buf = [0u8; 8];
-    #[expect(clippy::expect_used, reason = "a property fails by panicking")]
     let bytes = y.to_ww_bytes(&mut buf).expect("encodes").to_vec();
     match Slot::try_new(y) {
         Ok(i) => {
@@ -141,7 +137,6 @@ fn explained<T: DeserializeShrinkWrapOwned + Debug>(bytes: &[u8]) -> Refused {
 /// A run-time scale from its parts (NUM-42): the bytes `num`, `den` (`u32`, little-endian) and `pow2` (`i8`) decode
 /// exactly where they are the canonical form [RunScale::new] makes of them, and to that scale; a [Scaled] and a point
 /// of one round-trip.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) fn run_scale(num: u32, den: u32, pow2: i8, x: i64) {
     let mut bytes = num.to_le_bytes().to_vec();
     bytes.extend_from_slice(&den.to_le_bytes());
@@ -184,7 +179,6 @@ pub(crate) struct RatioParts {
 
 /// A fitted slope from its parts (NUM-46): the bytes of `num` and `den` decode exactly where they are the canonical
 /// form [Ratio64::new] makes of them, and a slope encodes to the bytes of its own parts.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) fn ratio64(num: u64, den: u64) {
     let mut buf = vec![0u8; BUF];
     let bytes = RatioParts { num, den }
@@ -210,7 +204,6 @@ pub(crate) fn ratio64(num: u64, den: u64) {
 }
 
 /// A `Series` of rows with `Fixed` fields round-trips and fits `Series::max_bytes`.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) fn series(rows: &[(u32, i16, u8)]) {
     let items: Vec<Row> = rows
         .iter()
@@ -270,7 +263,6 @@ pub(crate) fn magnitude(pow10: i8, pow2: i8, irr: [i8; 6], primes: &[(u64, i8)])
 
 /// A [MagnitudeOf] has exactly its magnitude's bytes, and the magnitude's bytes read as it (NUM-47): a field
 /// declared as a plain `Magnitude` and one declared with its unit read each other.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 fn same_bytes_as_magnitude(m: Magnitude) {
     let (mut a, mut b) = (vec![0u8; BUF], vec![0u8; BUF]);
     let typed = MagnitudeOf::<Second>::new(m);
@@ -339,7 +331,6 @@ pub(crate) fn prefix(which: u8, param: i8, tag: u16) {
 /// distinguished bases (any order, repeats, 0). It always encodes, and decodes as a [Dim] exactly when it is canonical
 /// (7 exponents, the bases sorted by crate and name without repeats, no exponent 0), to the same exponents and bases;
 /// what decodes writes the same bytes again.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) fn dim(exps: &[i8], bases: &[(String, i8)]) {
     let exps: Vec<Exp> = exps.iter().map(|h| Exp::from_halves(*h)).collect();
     let list: Vec<BaseExp<'_>> = bases
@@ -481,7 +472,6 @@ const DECODED_DEPTH: usize = 124;
 /// known unit) ends without a panic, also past `MAX_UNIT_DEPTH`. The owned form decodes up to [DECODED_DEPTH] nodes
 /// deep, and from there on may be refused as too deeply nested, never past 128; the borrowed one reads its top node
 /// only.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 pub(crate) fn si_expr(e: &Expr) {
     let owned = e.build();
     let bytes = owned.to_ww_bytes_owned().expect("encodes");
@@ -515,7 +505,6 @@ fn nodes(e: &SIExprOwned) -> usize {
 /// A tree compacted against `units::TABLE` is the same unit: the same dimension, magnitude and symbol through the
 /// table, and the same tree once resolved again; owned and borrowed alike. Nothing conflicts (the crate's own
 /// definitions, and units of the crate `props`), so only a tree deeper than `MAX_UNIT_DEPTH` is refused.
-#[expect(clippy::expect_used, reason = "a property fails by panicking")]
 fn compact(owned: &SIExprOwned, borrowed: &SIExpr<'_>, depth: usize) {
     let table = &exact_units::units::TABLE;
     let within = depth <= exact_units::MAX_UNIT_DEPTH;
@@ -637,7 +626,6 @@ pub(crate) fn any_bytes(which: u8, bytes: &[u8]) {
         7 => {
             if let Ok(d) = Dim::from_ww_bytes(bytes) {
                 let mut buf = vec![0u8; BUF];
-                #[expect(clippy::expect_used, reason = "a property fails by panicking")]
                 let again = d.to_ww_bytes(&mut buf).expect("encodes");
                 assert_eq!(Dim::from_ww_bytes(again).ok(), Some(d));
                 let _ = d.to_string();
@@ -652,9 +640,7 @@ pub(crate) fn any_bytes(which: u8, bytes: &[u8]) {
         8 => {
             if let Ok(d) = UnitDef::from_ww_bytes(bytes) {
                 let mut buf = vec![0u8; BUF];
-                #[expect(clippy::expect_used, reason = "a property fails by panicking")]
                 let again = d.to_ww_bytes(&mut buf).expect("encodes").to_vec();
-                #[expect(clippy::expect_used, reason = "a property fails by panicking")]
                 let back = UnitDef::from_ww_bytes(&again).expect("decodes");
                 assert_eq!(back, d);
                 // a measured constant (μ₀, G, m_u) left in the scale, which the wire doesn't refuse, has no value
@@ -673,7 +659,6 @@ pub(crate) fn any_bytes(which: u8, bytes: &[u8]) {
         10 => {
             if let Ok(e) = SIExprOwned::from_ww_bytes_owned(bytes) {
                 walk_owned(&e);
-                #[expect(clippy::expect_used, reason = "a property fails by panicking")]
                 let again = e.to_ww_bytes_owned().expect("encodes");
                 assert!(SIExprOwned::from_ww_bytes_owned(&again).is_ok());
             }

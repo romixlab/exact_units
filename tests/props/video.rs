@@ -11,7 +11,6 @@
     clippy::arithmetic_side_effects,
     reason = "a test computes with the values it chose, which fit; an overflow fails the test"
 )]
-#![expect(clippy::panic, reason = "a property fails by panicking")]
 
 use exact_units::Rounding;
 use exact_units::codec::video::{

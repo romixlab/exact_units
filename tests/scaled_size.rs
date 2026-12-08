@@ -8,11 +8,6 @@
 //! `test` job installs both.
 
 #![expect(
-    clippy::expect_used,
-    clippy::panic,
-    reason = "the test fails by panicking where the build or the ELF isn't what it reads"
-)]
-#![expect(
     clippy::arithmetic_side_effects,
     reason = "offsets within an ELF image of a few kB, which fit"
 )]
@@ -104,10 +99,6 @@ fn flash(elf: &[u8]) -> usize {
 }
 
 /// The names in the image's symbol table (`SHT_SYMTAB`, its strings in the section it links to).
-#[expect(
-    clippy::indexing_slicing,
-    reason = "offsets read from the ELF's own headers; a wrong one fails the test"
-)]
 fn symbols(elf: &[u8]) -> Vec<String> {
     let headers: Vec<usize> = sections(elf).collect();
     let symtab = *headers

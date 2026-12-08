@@ -13,12 +13,6 @@
 //! instead): this test resolves an alias to its body before comparing, so either shape passes.
 #![cfg(all(feature = "q", feature = "std"))]
 #![expect(
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing,
-    reason = "the parser below fails the test by panicking, on asm that isn't in the shape it reads"
-)]
-#![expect(
     clippy::arithmetic_side_effects,
     reason = "a test adds line positions within one asm file, which fit"
 )]
