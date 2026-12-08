@@ -14,7 +14,7 @@
 //! |---|---|---|---|
 //! | `i8` | `u8` | [PhaseBam16] | < 0.51 of a step |
 //! | `i16` | `u16` | [PhaseBam16] | < 0.51 of a step |
-//! | `i32` | `u32` | [PhaseBam32] | < 1.52 of a step (|z| up to 2³², sin and cos to 2⁻³¹) |
+//! | `i32` | `u32` | [PhaseBam32] | < 1.52 of a step (\|z\| up to 2³², sin and cos to 2⁻³¹) |
 //! | `i64` | `u64` | none: [to](Complex::to) an `i32` or a float first | none |
 //! | `f32`, `f64` | itself | `Fixed<Phase<Radian>, One, F>` | the float's |
 //!
