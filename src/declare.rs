@@ -79,6 +79,10 @@
 ///   ```
 /// - The marker's identity is the crate that declares it (`CARGO_CRATE_NAME`) and its name
 ///   ([MarkerId](crate::MarkerId)): two crates' `Rpm` are two units.
+/// - `#[moved_from(old_crate::path::Name)]` before a line says the marker was declared there before, moved to this
+///   crate or renamed. The macro drops it; WireWeaver's walker reads it, and its evolution checker then takes the
+///   old marker for this one. One attribute per earlier place. [scale!](crate::scale!), [quantity!](crate::quantity!)
+///   and [origin!](crate::origin!) take it the same way.
 /// - After the dimension, `quantity Resistance` names the quantity the unit measures by default, a
 ///   [QuantitySpec](crate::QuantitySpec) of the same dimension: `Ohm` is a resistance, and no `Per<Volt, Ampere>`,
 ///   whose quantity is its dimension's ([QuantityExpr::Derived](crate::QuantityExpr::Derived)). A line without one
@@ -107,12 +111,9 @@ macro_rules! unit {
         }
 
         $(#[$all_attr])*
-        #[expect(clippy::allow_attributes, reason = "a table may have no documented line")]
-        #[allow(unused_doc_comments, reason = "doc comments of the lines land on the expressions of the table")]
         $all_vis static $all: &[&$crate::UnitExpr] = &[
             $(
-                $(#[$($attr)*])*
-                <$name as $crate::Unit>::EXPR,
+                $crate::__with_cfgs! { [] $(#[$($attr)*])* => <$name as $crate::Unit>::EXPR },
             )*
         ];
     };
@@ -124,9 +125,11 @@ macro_rules! unit {
         )*
     ) => {
         $(
-            $(#[$($attr)*])*
-            #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-            $vis struct $name;
+            $crate::__without_moved_from! {
+                [] $(#[$($attr)*])* =>
+                #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+                $vis struct $name;
+            }
 
             $crate::__with_cfgs! {
                 [] $(#[$($attr)*])* =>
@@ -192,9 +195,11 @@ macro_rules! scale {
         )*
     ) => {
         $(
-            $(#[$($attr)*])*
-            #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-            $vis struct $name;
+            $crate::__without_moved_from! {
+                [] $(#[$($attr)*])* =>
+                #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+                $vis struct $name;
+            }
 
             $crate::__with_cfgs! {
                 [] $(#[$($attr)*])* =>
@@ -211,6 +216,22 @@ macro_rules! scale {
             }
             $crate::__scale_decimal! { [$(#[$($attr)*])*] $name $($prefix)? }
         )*
+    };
+}
+
+/// `item` with the attributes before `=>` but `#[moved_from(..)]`: WireWeaver's walker reads that one from the line
+/// (where the marker was declared before), it is nothing to the compiler.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __without_moved_from {
+    ([$($kept:tt)*] #[moved_from $($args:tt)*] $($rest:tt)*) => {
+        $crate::__without_moved_from! { [$($kept)*] $($rest)* }
+    };
+    ([$($kept:tt)*] #[$($other:tt)*] $($rest:tt)*) => {
+        $crate::__without_moved_from! { [$($kept)* #[$($other)*]] $($rest)* }
+    };
+    ([$($kept:tt)*] => $($item:tt)*) => {
+        $($kept)* $($item)*
     };
 }
 
@@ -650,12 +671,9 @@ macro_rules! quantity {
 macro_rules! __quantity_lines {
     ([] [$($done:tt)*]) => {};
     ([$($table:tt)+] [$($(#[$($attr:tt)*])* $name:ident)*]) => {
-        #[expect(clippy::allow_attributes, reason = "a table may have no documented line")]
-        #[allow(unused_doc_comments, reason = "doc comments of the lines land on the expressions of the table")]
         $($table)+: &[&$crate::QuantityDef<'static>] = &[
             $(
-                $(#[$($attr)*])*
-                <$name as $crate::QuantitySpec>::DEF,
+                $crate::__with_cfgs! { [] $(#[$($attr)*])* => <$name as $crate::QuantitySpec>::DEF },
             )*
         ];
     };
@@ -690,9 +708,11 @@ macro_rules! __quantity_lines {
 #[macro_export]
 macro_rules! __quantity_item {
     ([$(#[$($attr:tt)*])*] $vis:vis $name:ident [$($parent:tt)*] [$($dim:tt)*] [$kind:literal] [$($ch:ident)?]) => {
-        $(#[$($attr)*])*
-        #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-        $vis struct $name;
+        $crate::__without_moved_from! {
+            [] $(#[$($attr)*])* =>
+            #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+            $vis struct $name;
+        }
 
         $crate::__with_cfgs! {
             [] $(#[$($attr)*])* =>

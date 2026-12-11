@@ -139,3 +139,20 @@ use exact_units::{Unit, units::{Decibel, Neper}};
 assert_eq!(Decibel::DIM, Neper::DIM);
 # }
 ```
+
+## Moving a marker to another crate
+
+A marker's identity is its crate and its name, so a marker moved to another crate, or renamed, is another marker: a counted `Line` moved from an API crate into a shared one is a new base, and its old values another dimension. `#[moved_from(old_crate::path::Name)]` before the line says where the marker was declared before:
+
+```rust
+exact_units::unit! {
+    /// A line of text, declared by `trace_api` before.
+    #[moved_from(trace_api::units::Line)]
+    pub struct Line = "line", base;
+}
+use exact_units::Unit;
+
+assert_eq!(Line::DIM, exact_units::Dim::base(exact_units::base!(Line)));
+```
+
+The macros drop the attribute: in Rust the marker is the new one, with the new identity. WireWeaver's walker reads it from the line, and its evolution checker takes the old marker for this one, still comparing what the two mean (a changed dimension or scale stays a break). A marker moved twice names each earlier place, one attribute each. `quantity!`, `scale!` and `origin!` lines take it the same way.

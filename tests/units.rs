@@ -894,3 +894,63 @@ fn older_spellings_read() {
     let va: Exact<Times<Volt, Ampere>> = "825 µ(V·A)".parse().expect("the old spelling reads");
     assert_eq!(va, Exact::new(825, 1_000_000));
 }
+
+mod moved {
+    //! Lines with `#[moved_from(..)]` (UNIT-23), as an API marks a marker another crate declared before: the
+    //! attribute is for WireWeaver's walker, every macro drops it and keeps the line's other attributes.
+
+    exact_units::unit! {
+        @table pub static UNITS;
+        /// A line of text, declared in `cs_trace_api` before.
+        #[moved_from(cs_trace_api::units::Line)]
+        pub struct Line = "line", base;
+        #[cfg(any())]
+        #[moved_from(old::Gone)]
+        pub struct Gone = "gone", base;
+        /// Pages: renamed from `Sheet`, a chain of two earlier names.
+        #[moved_from(old_api::Sheet)]
+        #[moved_from(older_api::units::Leaf)]
+        #[derive(PartialOrd, Ord)]
+        pub struct Page = "page", base;
+    }
+
+    exact_units::scale! {
+        /// A step of 70/1000.
+        #[moved_from(old_api::Lsb70)]
+        pub struct Step70 = "", Exact(70 / 1000);
+    }
+
+    exact_units::quantity! {
+        @table pub static QUANTITIES;
+        /// Lines of text, a kind of its own.
+        #[moved_from(old_api::TextLines)]
+        pub struct TextLines = kind [];
+    }
+
+    exact_units::origin! {
+        /// The board's zero, 25 °C.
+        #[moved_from(old_api::BoardZero)]
+        pub struct BoardZero { above: exact_units::origins::Celsius, offset: exact_units::Offset::int(25) }
+    }
+
+    #[test]
+    fn moved_from_is_dropped() {
+        use exact_units::{FixedScale, Origin, QuantitySpec, Unit};
+
+        assert_eq!(<Line as Unit>::EXPR.def().unwrap().id.name, "Line");
+        assert_eq!(
+            UNITS.len(),
+            2,
+            "the line under cfg(any()) is left out of the table"
+        );
+        assert_eq!(
+            Page.cmp(&Page),
+            core::cmp::Ordering::Equal,
+            "the other attributes stay"
+        );
+        assert_eq!(Step70::NAME, "Step70");
+        assert_eq!(QUANTITIES.len(), 1);
+        assert_eq!(TextLines::DEF.id.name, "TextLines");
+        assert_eq!(BoardZero::NAME, "BoardZero");
+    }
+}

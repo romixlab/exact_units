@@ -272,7 +272,7 @@ pub struct OriginDef {
 #[macro_export]
 macro_rules! origin {
     (
-        $(#[$meta:meta])*
+        $(#[$($attr:tt)*])*
         $vis:vis struct $name:ident {
             unit: $unit:ty,
             symbol: $symbol:literal,
@@ -283,9 +283,11 @@ macro_rules! origin {
             $(,)?
         }
     ) => {
-        $(#[$meta])*
-        #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-        $vis struct $name;
+        $crate::__without_moved_from! {
+            [] $(#[$($attr)*])* =>
+            #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+            $vis struct $name;
+        }
 
         impl $crate::Origin for $name {
             type Unit = $unit;
@@ -311,16 +313,18 @@ macro_rules! origin {
         }
     };
     (
-        $(#[$meta:meta])*
+        $(#[$($attr:tt)*])*
         $vis:vis struct $name:ident {
             above: $parent:ty,
             offset: $offset:expr
             $(,)?
         }
     ) => {
-        $(#[$meta])*
-        #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
-        $vis struct $name;
+        $crate::__without_moved_from! {
+            [] $(#[$($attr)*])* =>
+            #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+            $vis struct $name;
+        }
 
         impl $crate::Origin for $name {
             type Unit = <$parent as $crate::Origin>::Unit;

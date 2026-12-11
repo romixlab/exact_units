@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Features
+
+- `unit!`, `scale!`, `quantity!` and `origin!` take `#[moved_from(old_crate::path::Name)]` on a line, for WireWeaver's checker (UNIT-23).
+
 ## [0.1.1] - 2026-12-08
 
 ### 🚀 Features
