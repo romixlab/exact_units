@@ -821,3 +821,29 @@ fn serde_def_without_provenance_is_refused() {
     let without = serde_json::Value::Object(json);
     assert!(serde_json::from_value::<UnitDefOwned>(without).is_err());
 }
+
+/// Whether a scale is written as a prefix on a unit, public so a unit known only at run time is written like `Fixed`
+/// writes it: `9000` centidegrees is `90 °`, not `9000 c°`, and `1500 µs` keeps its prefix.
+#[test]
+fn prefix_allowed_is_fixed_display_rule() {
+    use exact_units::units::{Degree, Minute, Phase, Second, Volt};
+    assert!(!tree::prefix_allowed(
+        Prefix::Centi,
+        &<Degree as Unit>::EXPR
+    ));
+    assert!(!tree::prefix_allowed(
+        Prefix::Centi,
+        &<Phase<Degree> as Unit>::EXPR
+    ));
+    assert!(!tree::prefix_allowed(
+        Prefix::Milli,
+        &<Minute as Unit>::EXPR
+    ));
+    assert!(tree::prefix_allowed(Prefix::Micro, &<Second as Unit>::EXPR));
+    assert!(tree::prefix_allowed(Prefix::Milli, &<Volt as Unit>::EXPR));
+    assert!(tree::prefix_allowed(Prefix::Unit, &<Degree as Unit>::EXPR));
+    assert_eq!(
+        exact_units::Fixed::<Phase<Degree>, exact_units::prefix::Centi, u16>::new(9000).to_string(),
+        "90 °"
+    );
+}

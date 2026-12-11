@@ -639,9 +639,10 @@ fn lead_atom<'t, E: Tree<'t>>(e: &E, depth: usize) -> Option<UnitNames<'t>> {
 /// no product, quotient or power and whose names don't allow the prefix (`min`, `g_n`, `kgf`, `Ci`), nor on a named
 /// unit known by its name or symbol only (`g` that may be standard gravity would read as `mg`), nor bare on a
 /// compound symbol or a product whose first factor doesn't take it (`°/s`, `km/h`). A value in such a unit is written
-/// in the unit itself instead (`0.005 min`). A ratio, a prefix [moved] inside (`mm²`, `cm³/s`) and a compound unit
-/// whose prefix goes on the whole of it in parentheses (`m(kg·m²)`) keep it.
-pub(crate) fn prefix_allowed<'t, E: Tree<'t>>(prefix: Prefix, unit: &E) -> bool {
+/// in the unit itself instead (`0.005 min`). A ratio, a prefix moved inside (`mm²`, `cm³/s`) and a compound unit
+/// whose prefix goes on the whole of it in parentheses (`m(kg·m²)`) keep it. `Fixed`'s `Display` follows it, and a
+/// writer of a unit known at run time does too (IO-24): `9000` centidegrees is `90 °`.
+pub fn prefix_allowed<'t, E: Tree<'t>>(prefix: Prefix, unit: &E) -> bool {
     if prefix == Prefix::Unit || is_ratio(unit) || moved(prefix, unit).is_some() {
         return true;
     }
