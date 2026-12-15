@@ -774,6 +774,17 @@ crate::unit! {
     #[cfg(feature = "counting")]
     pub struct Frame = "frame" (long "frame"), base;
 
+    /// A count of pixels, px: a picture's width, height or position in a pixel space, or a display's.
+    #[cfg(feature = "counting")]
+    pub struct Pixel = "px" (long "pixel"), base;
+
+    /// A count of density-independent pixels, dip: a UI's own length unit (egui's "point"), scaled to [Pixel]s only
+    /// at run time, by the display's own pixels-per-point, so it has no fixed conversion and is a dimension of its
+    /// own. Named apart from the typographic point, [PointDtp] or [PointPrinters] (`customary`), 1/72 in or near it,
+    /// so the two symbols and names are never confused.
+    #[cfg(feature = "counting")]
+    pub struct Dip = "dip" (long "density-independent pixel" plural "density-independent pixels"), base;
+
     /// A count of packets, packet.
     #[cfg(feature = "counting")]
     pub struct Packet = "packet" (long "packet"), base;

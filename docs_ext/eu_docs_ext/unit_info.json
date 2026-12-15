@@ -2436,6 +2436,16 @@
       "scale": null,
       "symbol": "kg/m³"
     },
+    "Dip": {
+      "description": "A count of density-independent pixels, dip: a UI's own length unit (egui's \"point\"), scaled to Pixels only at run time, by the display's own pixels-per-point, so it has no fixed conversion and is a dimension of its own.",
+      "dim": "Dip",
+      "long": "density-independent pixel",
+      "plural": "density-independent pixels",
+      "quantity": null,
+      "related": [],
+      "scale": null,
+      "symbol": "dip"
+    },
     "Doubleword": {
       "description": "Information in 64-bit doublewords, doubleword (8 Byte): Arm's doubleword, the program width of an STM32G0's or L4's flash, a 64-bit DMA or bus transfer.",
       "dim": "bit",
@@ -6521,6 +6531,16 @@
       ],
       "scale": "0.000473176473",
       "symbol": "liq pt (US)"
+    },
+    "Pixel": {
+      "description": "A count of pixels, px: a picture's width, height or position in a pixel space, or a display's.",
+      "dim": "Pixel",
+      "long": "pixel",
+      "plural": "pixels",
+      "quantity": null,
+      "related": [],
+      "scale": null,
+      "symbol": "px"
     },
     "PointDtp": {
       "description": "Point (computer, DTP, 1/72 in): 1/72 in.",

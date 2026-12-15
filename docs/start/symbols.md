@@ -99,6 +99,7 @@ The symbols `q!` reads as a unit marker, and the feature each needs. `%`, `‰`,
 | `cycle` | `Cycle` | `counting` | none |
 | `d` | `Day` | `time` | none |
 | `deg` | `Degree` | `angle` | none |
+| `dip` | `Dip` | `counting` | none |
 | `doubleword` | `Doubleword` | `information` | none |
 | `dwt` | `Pennyweight` | `customary` | none |
 | `eV` | `ElectronVolt` | `radiation` | SI |
@@ -148,6 +149,7 @@ The symbols `q!` reads as a unit marker, and the feature each needs. `%`, `‰`,
 | `psf` | `Psf` | `customary` | none |
 | `psi` | `Psi` | `customary` | none |
 | `pulse` | `Pulse` | `counting` | none |
+| `px` | `Pixel` | `counting` | none |
 | `quad` | `Quad` | `customary` | none |
 | `rad` | `Radian` | `angle` | SI |
 | `record` | `Record` | `counting` | none |

@@ -4,6 +4,7 @@
 
 - `tree::prefix_allowed` is public: run-time writers write a value in a unit refusing the prefix as `Fixed` does (IO-24).
 - `unit!`, `scale!`, `quantity!` and `origin!` take `#[moved_from(old_crate::path::Name)]` on a line, for WireWeaver's checker (UNIT-23).
+- `units::Pixel` and `units::Dip`: the common display units, a count of pixels and of density-independent pixels (UNIT-24).
 
 ## [0.1.1] - 2026-12-08
 
