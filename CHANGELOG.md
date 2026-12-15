@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-15
+
 ### Features
 
 - `tree::prefix_allowed` is public: run-time writers write a value in a unit refusing the prefix as `Fixed` does (IO-24).
