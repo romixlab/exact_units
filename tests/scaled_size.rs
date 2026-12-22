@@ -16,8 +16,11 @@
     reason = "the sizes, and the note when a target isn't installed, are what a reader of the run looks for"
 )]
 
+mod plain_cargo;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
+use plain_cargo::plain_cargo;
 
 /// A Cortex-M4F and a Cortex-M0+, which has no divide instruction.
 const TARGETS: [&str; 2] = ["thumbv7em-none-eabihf", "thumbv6m-none-eabi"];
@@ -45,7 +48,7 @@ fn root() -> PathBuf {
 
 /// Builds the images for `target` into `target_dir`, `None` where the target isn't installed.
 fn build(target: &str, target_dir: &Path) -> Option<()> {
-    let out = Command::new(env!("CARGO"))
+    let out = plain_cargo()
         .arg("build")
         .arg("--release")
         .arg("--manifest-path")

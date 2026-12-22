@@ -21,23 +21,24 @@
     reason = "the note when the target isn't installed is this test's whole point"
 )]
 
+mod plain_cargo;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
+
+use plain_cargo::plain_cargo;
 
 /// This crate's root, to run `cargo rustc` against `tools/q_literal_asm` from any working directory.
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
 
-/// Builds `tools/q_literal_asm` for `target` with `--emit asm` into `target_dir`, `cargo`'s own
-/// build directory as well as its target directory. The `.s` is a build artifact `cargo` never uplifts to a
-/// public target directory (only `--emit`'s declared kinds, `link` and `metadata`, are): pointing
-/// `--target-dir` at a directory cargo also uses as its *build* directory (`--config build.build-dir=..`)
-/// keeps it there to be read; a host whose cargo config gives builds a build directory of their own (ops'
-/// build nodes do, for smaller per-workspace target directories) throws it away unseen otherwise. A host
-/// without that config builds the same either way.
-fn build(target_dir: &Path, target: &str) -> Output {
-    Command::new(env!("CARGO"))
+/// Builds `tools/q_literal_asm` for `target` with `--emit asm=FILE`: cargo uplifts no `.s` and moves its own
+/// directories between versions, so the test names the file. `cargo`'s build directory is `target_dir` too
+/// (`--config build.build-dir=..`): on a host whose cargo config names another one, a build cargo finds fresh there
+/// would not write the file again.
+fn build(target_dir: &Path, target: &str, asm: &Path) -> Output {
+    plain_cargo()
         .current_dir(root())
         .arg("rustc")
         .arg("--release")
@@ -51,26 +52,9 @@ fn build(target_dir: &Path, target: &str) -> Output {
         .arg(format!("build.build-dir=\"{}\"", target_dir.display()))
         .arg("--")
         .arg("--emit")
-        .arg("asm")
+        .arg(format!("asm={}", asm.display()))
         .output()
         .expect("cargo rustc runs")
-}
-
-/// The one `.s` file `build` emits, `q_literal_asm`'s own (cargo passes `--emit asm` only to the package
-/// named by `--manifest-path`, never to `exact_units` or `exact_units_macros`).
-fn asm_file(target_dir: &Path, target: &str) -> String {
-    let deps = target_dir.join(target).join("release/deps");
-    let file = std::fs::read_dir(&deps)
-        .unwrap_or_else(|e| panic!("{}: {e}", deps.display()))
-        .filter_map(Result::ok)
-        .find(|e| {
-            let name = e.file_name();
-            let name = name.to_string_lossy();
-            name.starts_with("q_literal_asm-") && name.ends_with(".s")
-        })
-        .unwrap_or_else(|| panic!("no q_literal_asm-*.s in {}", deps.display()))
-        .path();
-    std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
 }
 
 /// `name`'s body in `asm`: the lines from its label to the `.Lfunc_end*` marker that follows. `None` where
@@ -222,7 +206,8 @@ fn same_as_at_most_raw(asm: &str, name: &str) {
 /// `tools/q_literal_asm`'s asm for `target`, `None` (with a note) where the target isn't installed.
 fn asm_for(target: &str) -> Option<String> {
     let target_dir = root().join("tools/q_literal_asm/target/asm_test");
-    let output = build(&target_dir, target);
+    let asm = target_dir.join(format!("{target}.s"));
+    let output = build(&target_dir, target, &asm);
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         if stderr.contains("E0463") {
@@ -234,7 +219,7 @@ fn asm_for(target: &str) -> Option<String> {
         }
         panic!("cargo rustc tools/q_literal_asm --target {target} failed:\n{stderr}");
     }
-    Some(asm_file(&target_dir, target))
+    Some(std::fs::read_to_string(&asm).unwrap_or_else(|e| panic!("{}: {e}", asm.display())))
 }
 
 #[test]

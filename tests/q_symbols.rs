@@ -1195,7 +1195,7 @@ macro_rules! by_marker {
             Pennyweight, Poundal, PoundForce, Psf, Psi, Quad, Rad, Radian, Ratio, Record, Rem, Roentgen, Rood, Row, Sample, Second,
             Sector, Siemens, Sievert, Slug, StandardGravity, Steradian, Stone, Stop, StreckSwedish, Tesla, Thou, TonForceShort, Tonne,
             TonOfRefrigeration, TonOfTnt, TonShort, Torr, Turn, Var, Volt, VoltAmpere, Watt, Weber, Week, Word, Yard,
-            Event, Pulse, Tick, Channel, Pin, Step, Segment, Session, Boot, Operation, Argument, Filter, Fifo, Buffer,
+            Event, Pixel, Dip, Pulse, Tick, Channel, Pin, Step, Segment, Session, Boot, Operation, Argument, Filter, Fifo, Buffer,
             TimeQuantum, Scan, Month, Interface, Retry, Request,
         )
     };

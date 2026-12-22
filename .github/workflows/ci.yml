@@ -1,130 +1,79 @@
 name: CI
 
-# clippy and rustdoc use --all-features to cover feature gated code. Tests can't: with `defmt` enabled, host test
-# binaries fail to link, as there is no defmt global logger.
+# The standard workflow, the same in every repository: `lint` runs `just lint`, `test` runs `just test`, so a PC and
+# CI run the same recipe. The toolchain is rust-toolchain.toml's; tools are prebuilt binaries at the versions named
+# here. Jobs beyond these two have their own names below them. `just lint` skips `just api-check` here:
+# `ww` is not installed.
 
 on:
+  push:
+    branches: [main, next]
+  pull_request:
   merge_group:
   workflow_dispatch:
-  pull_request:
-  push:
-    branches: [main]
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  fmt:
-    name: rustfmt
+  lint:
+    name: just lint
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
-          components: rustfmt
-          cache: false
-      - run: cargo fmt --all --check
+          tool: just@1.59.0,cargo-sort@2.1.5,typos@1.52.2,cargo-nextest@0.9.151
+      - run: just lint
 
-  cargo-sort:
-    name: cargo sort
+  test:
+    name: just test
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
-          tool: cargo-sort
-      - run: cargo sort --check
-
-  typos:
-    name: typos
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: crate-ci/typos@v1
-
-  clippy:
-    name: clippy
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          components: clippy
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo clippy --all-targets --all-features -- -D warnings
-      # without the wire format: plain Rust types only
-      - run: cargo clippy --all-targets --no-default-features --features std -- -D warnings
+          tool: just@1.59.0,cargo-nextest@0.9.151
+      - run: just test
 
   check:
     name: just check
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
-          target: thumbv6m-none-eabi, thumbv7em-none-eabihf
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: just
+          tool: just@1.59.0
       - run: just check
-
-  doc:
-    name: rustdoc
-    runs-on: ubuntu-latest
-    env:
-      RUSTDOCFLAGS: -D warnings
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-      - run: cargo doc --no-deps --all-features
-
-  test:
-    name: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          # tests/q_asm.rs builds tools/q_literal_asm for them and reads the asm
-          target: thumbv6m-none-eabi, thumbv7em-none-eabihf
-          # tests/compile_fail's .stderr snapshots quote core's source: without it rustc prints them differently
-          components: rust-src
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-nextest
-      # the defaults, the wire format and the customary units (with their docs tables)
-      - run: cargo nextest run --features shrink_wrap,customary,nuclear,serde,leap_seconds,bignum
-      # without shrink_wrap (no wire format, plain Rust types) and with it but without std
-      - run: cargo nextest run --no-default-features --features std
-      - run: cargo nextest run --no-default-features --features shrink_wrap,quantities,serde,bignum
-      # nextest does not run doctests
-      - run: cargo test --doc --features shrink_wrap,customary,nuclear,serde,leap_seconds,bignum
 
   coverage:
     name: coverage
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
-          # rust-src: tests/compile_fail's snapshots, as in the test job
-          components: llvm-tools-preview, rust-src
-      - uses: taiki-e/install-action@v2
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
-          tool: cargo-llvm-cov,cargo-nextest
-      # the same feature sets as the test job, merged into one report
-      - run: cargo llvm-cov nextest --no-report --features shrink_wrap,customary,nuclear,serde,leap_seconds,bignum
-      - run: cargo llvm-cov nextest --no-report --no-default-features --features std
-      - run: cargo llvm-cov nextest --no-report --no-default-features --features shrink_wrap,quantities,serde,bignum
-      - run: cargo llvm-cov report --lcov --output-path lcov.info
-      - uses: codecov/codecov-action@v5
+          tool: just@1.59.0,cargo-llvm-cov@0.9.4,cargo-nextest@0.9.151
+      - run: just cov
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -134,11 +83,10 @@ jobs:
   no-std:
     name: no_std build (thumbv6m)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          target: thumbv6m-none-eabi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       - run: cargo build --target thumbv6m-none-eabi --no-default-features --features time,electrical,information
       - run: cargo build --target thumbv6m-none-eabi --no-default-features --features leap_seconds
       - run: cargo build --target thumbv6m-none-eabi --no-default-features --features shrink_wrap,defmt,time,serde
@@ -148,24 +96,24 @@ jobs:
   no-std-libm:
     name: no_std build with libm (thumbv7em-none-eabihf)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
-        with:
-          target: thumbv7em-none-eabihf
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       # levels in dB without std: log10 and 10^x from libm, in f32 on a Cortex-M4F
       - run: cargo build --target thumbv7em-none-eabihf --no-default-features --features electrical,libm
 
   fuzz-build:
     name: fuzz build (nightly, not run)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
-          toolchain: nightly
-          # fuzz/ is its own workspace (its Cargo.lock, not the root's)
           cache-workspaces: fuzz
-      - run: cargo install --locked cargo-fuzz
-      - run: cargo fuzz build
-        working-directory: fuzz
+      - run: rustup toolchain install nightly-2026-11-19 --profile minimal
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: just@1.59.0,cargo-fuzz@0.13.2
+      - run: just fuzz-check

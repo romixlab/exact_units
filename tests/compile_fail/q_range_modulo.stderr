@@ -12,5 +12,7 @@ error[E0271]: type mismatch resolving `<Angle<Degree> as Origin>::Modulus == Lin
 note: required by a bound in `exact_units::contains::<impl Point<O, V>>::is_in`
  --> src/contains.rs
   |
+  | impl<O, V> Point<O, V> {
+...
   |     pub fn is_in<R: Contains<Self>>(&self, set: R) -> bool {
   |                     ^^^^^^^^^^^^^^ required by this bound in `exact_units::contains::<impl Point<O, V>>::is_in`

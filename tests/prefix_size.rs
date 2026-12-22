@@ -14,8 +14,11 @@
     reason = "the size, and the note when the target isn't installed, are what a reader of the run looks for"
 )]
 
+mod plain_cargo;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
+use plain_cargo::plain_cargo;
 
 /// The target, a Cortex-M4F as the firmware that converts across prefixes with ww_si runs on.
 const TARGET: &str = "thumbv7em-none-eabihf";
@@ -31,7 +34,7 @@ fn root() -> PathBuf {
 
 /// Builds the image into `target_dir`, `None` where the target isn't installed.
 fn build(target_dir: &Path) -> Option<()> {
-    let out = Command::new(env!("CARGO"))
+    let out = plain_cargo()
         .arg("build")
         .arg("--release")
         .arg("--manifest-path")

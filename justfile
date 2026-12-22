@@ -4,6 +4,11 @@ jobs := ""
 export CARGO_BUILD_JOBS := if jobs != "" { jobs } else { env_var_or_default('CARGO_BUILD_JOBS', num_cpus()) }
 export NEXTEST_TEST_THREADS := if jobs != "" { jobs } else { env_var_or_default('NEXTEST_TEST_THREADS', 'num-cpus') }
 
+# The dated nightly of the fuzz recipes; rust-toolchain.toml pins the stable one
+nightly := "nightly-2026-11-19"
+# A prebuilt cargo-fuzz is a musl build and defaults its target to musl: the recipes name the host's triple
+fuzz_host_triple := `rustc -vV | sed -n 's/^host: //p'`
+
 # List all available targets
 default:
     @just --list
@@ -47,14 +52,14 @@ mutants *flags:
     PROPTEST_RNG_SEED=0 cargo mutants --features shrink_wrap,customary,nuclear,serde,leap_seconds {{flags}}
 
 # Fuzz one target of fuzz/ for SECONDS: the property functions of tests/props, coverage-guided. Needs a nightly
-# toolchain and cargo-fuzz (`rustup toolchain install nightly`, `cargo install cargo-fuzz`). Starts from the
+# toolchain and cargo-fuzz (`rustup toolchain install nightly-2026-11-19`, `cargo install cargo-fuzz`). Starts from the
 # hand-written seeds in fuzz/seeds/TARGET; the corpus it grows (fuzz/corpus/TARGET) and a crash (fuzz/artifacts/TARGET)
 # stay out of git. Targets: decimal, decibels, names, wire_bytes, wire_values, serde_json, exact_text, q_text. ASan keeps the stack of
 # every allocation for good: 4 frames of it, so the deep recursion of unit trees doesn't grow it past the 2 GB limit
 [working-directory('fuzz')]
 fuzz target seconds="60":
     mkdir -p corpus/{{target}}
-    ASAN_OPTIONS=malloc_context_size=4 cargo +nightly fuzz run {{target}} corpus/{{target}} seeds/{{target}} -- -dict=units.dict -max_total_time={{seconds}} -max_len=4096
+    ASAN_OPTIONS=malloc_context_size=4 cargo +{{ nightly }} fuzz run --target {{ fuzz_host_triple }} {{target}} corpus/{{target}} seeds/{{target}} -- -dict=units.dict -max_total_time={{seconds}} -max_len=4096
 
 # Format, sort, spelling, clippy and rustdoc as CI runs them, warnings are errors; no long decimal in the book or the
 # examples (tests/long_decimals.rs: a shown result checks with q!(9.542425... V), exact digits are listed)
@@ -80,11 +85,11 @@ api-check:
     ww api check . --require-current
 
 # The fuzz crate builds (not run), so a gap like tests/props using num-bigint where fuzz/ has no such dependency
-# can't rot again. Needs a nightly toolchain and cargo-fuzz (`rustup toolchain install nightly`, `cargo install cargo-fuzz`).
+# can't rot again. Needs a nightly toolchain and cargo-fuzz (`rustup toolchain install nightly-2026-11-19`, `cargo install cargo-fuzz`).
 # Not a `check` dependency: CI runs it in its own job (fuzz-build), on nightly, separate from the stable jobs.
 [working-directory('fuzz')]
 fuzz-check:
-    cargo +nightly fuzz build
+    cargo +{{ nightly }} fuzz build --target {{ fuzz_host_triple }}
 
 # cargo check the feature sets a firmware and a host use: no unit group, defmt, a few groups, without and with the wire format, CORDIC on an M0, q! on an M0
 check:
