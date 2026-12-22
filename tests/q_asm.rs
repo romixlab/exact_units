@@ -21,8 +21,12 @@
     reason = "the note when the target isn't installed is this test's whole point"
 )]
 
+mod plain_cargo;
+
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
+
+use plain_cargo::plain_cargo;
 
 /// This crate's root, to run `cargo rustc` against `tools/q_literal_asm` from any working directory.
 fn root() -> PathBuf {
@@ -32,14 +36,10 @@ fn root() -> PathBuf {
 /// Builds `tools/q_literal_asm` for `target` with `--emit asm=FILE`: cargo uplifts no `.s` and moves its own
 /// directories between versions, so the test names the file. `cargo`'s build directory is `target_dir` too
 /// (`--config build.build-dir=..`): on a host whose cargo config names another one, a build cargo finds fresh there
-/// would not write the file again. The flags of the outer build (coverage's) stay out: they change the code compared.
+/// would not write the file again.
 fn build(target_dir: &Path, target: &str, asm: &Path) -> Output {
-    Command::new(env!("CARGO"))
+    plain_cargo()
         .current_dir(root())
-        .env_remove("RUSTFLAGS")
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env_remove("RUSTC_WRAPPER")
-        .env_remove("RUSTC_WORKSPACE_WRAPPER")
         .arg("rustc")
         .arg("--release")
         .arg("--manifest-path")

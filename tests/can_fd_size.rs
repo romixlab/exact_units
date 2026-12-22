@@ -14,8 +14,11 @@
     reason = "the sizes, and the note when the target isn't installed, are what a reader of the run looks for"
 )]
 
+mod plain_cargo;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
+use plain_cargo::plain_cargo;
 
 /// The target, a Cortex-M4F as the CAN FD firmware that uses these types runs on.
 const TARGET: &str = "thumbv7em-none-eabihf";
@@ -25,14 +28,9 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
 
-/// Builds both images into `target_dir`, `None` where the target isn't installed. The flags of the outer build
-/// (coverage's) stay out: the images are a firmware's.
+/// Builds both images into `target_dir`, `None` where the target isn't installed.
 fn build(target_dir: &Path) -> Option<()> {
-    let out = Command::new(env!("CARGO"))
-        .env_remove("RUSTFLAGS")
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env_remove("RUSTC_WRAPPER")
-        .env_remove("RUSTC_WORKSPACE_WRAPPER")
+    let out = plain_cargo()
         .arg("build")
         .arg("--release")
         .arg("--manifest-path")
