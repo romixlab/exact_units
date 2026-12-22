@@ -4,10 +4,10 @@
 //!
 //! ```sh
 //! cargo rustc --release --manifest-path tools/q_literal_asm/Cargo.toml --target thumbv6m-none-eabi \
-//!     -- --emit asm
+//!     -- --emit asm=q_literal_asm.s
 //! ```
 //!
-//! and read `thumbv6m-none-eabi/release/deps/q_literal_asm-*.s` in the target directory. LLVM merges the bodies that
+//! and read `q_literal_asm.s`. LLVM merges the bodies that
 //! are the same: `below_literal`, `below_literal_kmh`, `below_const` and `below_inexact` come out as aliases of
 //! `at_most_raw` (`cmp` against 10000, `blt`), `below_past_range` as `movs r0, #1`.
 //!

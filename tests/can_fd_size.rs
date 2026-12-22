@@ -25,9 +25,14 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
 
-/// Builds both images into `target_dir`, `None` where the target isn't installed.
+/// Builds both images into `target_dir`, `None` where the target isn't installed. The flags of the outer build
+/// (coverage's) stay out: the images are a firmware's.
 fn build(target_dir: &Path) -> Option<()> {
     let out = Command::new(env!("CARGO"))
+        .env_remove("RUSTFLAGS")
+        .env_remove("CARGO_ENCODED_RUSTFLAGS")
+        .env_remove("RUSTC_WRAPPER")
+        .env_remove("RUSTC_WORKSPACE_WRAPPER")
         .arg("build")
         .arg("--release")
         .arg("--manifest-path")
