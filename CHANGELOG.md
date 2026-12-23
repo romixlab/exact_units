@@ -3,6 +3,7 @@
 ### ⚠️ Breaking
 
 - `format::Value::Float` holds a `format::Float`, an `f32` or an `f64`; `Value::from` takes either as before (IO-20).
+- `Cord` is written "cord", not "cd" (the candela), and the rods "rod", not "rd" (the rad) (UNIT-1).
 
 ### 🚀 Features
 

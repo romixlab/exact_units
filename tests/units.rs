@@ -461,17 +461,60 @@ fn derived_names() {
     assert_eq!(aliases("Volt"), [""; 0]);
 }
 
+/// A symbol of the units the crate names reads one way: the customary units and the nuclear ones take none of the SI's
+/// nor of each other's.
+#[cfg(feature = "customary")]
+#[test]
+fn customary_symbols_are_apart_from_the_others() {
+    use exact_units::UnitExpr;
+    let names = |table: &'static [&'static UnitExpr]| {
+        table.iter().filter_map(|e| match e {
+            UnitExpr::Named(def) => Some((def.names.symbol, def.id.name)),
+            _ => None,
+        })
+    };
+    let shared: Vec<_> = names(units::CUSTOMARY)
+        .flat_map(|(s, a)| {
+            names(units::ALL)
+                .filter(move |(t, _)| s == *t)
+                .map(move |(_, b)| (s, a, b))
+        })
+        .collect();
+    assert_eq!(shared, []);
+}
+
 /// Every nuclear symbol of its own reads in `q!`.
 #[cfg(all(feature = "q", feature = "nuclear"))]
 #[test]
 fn nuclear_symbols_read() {
     use exact_units::prefix::One;
     use exact_units::{Fixed, q};
-    assert!(Fixed::<units::Curie, One, i32>::new(5) == q!(5 Ci));
-    assert!(Fixed::<units::Dalton, One, i32>::new(5) == q!(5 Da));
-    assert!(Fixed::<units::Roentgen, One, i32>::new(5) == q!(5 R));
-    assert!(Fixed::<units::Barn, One, i32>::new(5) == q!(5 b));
-    assert!(Fixed::<units::Rem, One, i32>::new(5) == q!(5 rem));
+    assert_eq!(Fixed::<units::Curie, One, i32>::new(5), q!(5 Ci));
+    assert_eq!(Fixed::<units::Dalton, One, i32>::new(5), q!(5 Da));
+    assert_eq!(Fixed::<units::Roentgen, One, i32>::new(5), q!(5 R));
+    assert_eq!(Fixed::<units::Barn, One, i32>::new(5), q!(5 b));
+    assert_eq!(Fixed::<units::Rem, One, i32>::new(5), q!(5 rem));
+}
+
+/// "cd" is the candela alone and "rd" the rad, with the cord ("cord") and the rods ("rod") on too.
+#[cfg(all(
+    feature = "q",
+    feature = "customary",
+    feature = "nuclear",
+    feature = "photometric"
+))]
+#[test]
+fn cd_and_rd_read_one_way() {
+    use exact_units::prefix::One;
+    use exact_units::{Fixed, q};
+    assert_eq!(Fixed::<units::Candela, One, i32>::new(5), q!(5 cd));
+    assert_eq!(Fixed::<units::Rad, One, i32>::new(5), q!(5 rd));
+    assert_eq!(Fixed::<units::Cord, One, i32>::new(5), q!(5 cord));
+    assert_eq!(Fixed::<units::Cord, One, i32>::new(5).to_string(), "5 cord");
+    assert_eq!(
+        Fixed::<units::RodInternational, One, i32>::new(5).to_string(),
+        "5 rod"
+    );
 }
 
 /// No two named units share a symbol but the pairs that are one unit of two quantities (SI Brochure table 6 lists each

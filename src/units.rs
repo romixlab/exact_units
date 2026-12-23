@@ -620,8 +620,7 @@ crate::unit! {
 
     /// Absorbed dose in rads, rd (0.01 Gy; NIST SP 811, Appendix B; NIST HB 44, Appendix C), an
     /// [AbsorbedDose](crate::quantities::AbsorbedDose): the symbol is "rd", not "rad", which is the radian's
-    /// ([Radian]). `customary`'s rod, [RodInternational], shares "rd": with both features on, q! refuses the
-    /// symbol, naming both.
+    /// ([Radian]).
     #[cfg(feature = "nuclear")]
     pub struct Rad = "rd" (long "rad" plural "rads", ucum "RAD"), [m 2, s -2] quantity crate::quantities::AbsorbedDose, Pow10(-2);
 

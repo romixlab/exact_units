@@ -4,7 +4,7 @@ use exact_units::exact;
 
 fn main() {
     let _ = exact!(3 furlongs);
-    let _ = exact!(2 rd);
+    let _ = exact!(2 ft);
     let _ = exact!(25 degC);
     let _ = exact!(300 K @ AbsoluteZero);
     let _ = exact!(-3 dB);

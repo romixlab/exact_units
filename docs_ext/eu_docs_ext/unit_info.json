@@ -1939,8 +1939,8 @@
     "Cord": {
       "description": "Cord (firewood): 128 ft³.",
       "dim": "m³",
-      "long": null,
-      "plural": null,
+      "long": "cord",
+      "plural": "cords",
       "quantity": "volume",
       "related": [
         "Litre",
@@ -1990,7 +1990,7 @@
         "TonWater"
       ],
       "scale": "3.624556363776",
-      "symbol": "cd"
+      "symbol": "cord"
     },
     "Coulomb": {
       "description": "Electric charge in coulombs, C (s·A).",
@@ -7133,7 +7133,7 @@
       "symbol": "qr (mass)"
     },
     "Rad": {
-      "description": "Absorbed dose in rads, rd (0.01 Gy; NIST SP 811, Appendix B; NIST HB 44, Appendix C), an AbsorbedDose: the symbol is \"rd\", not \"rad\", which is the radian's (Radian). customary's rod, RodInternational, shares \"rd\": with both features on, q! refuses the symbol, naming both.",
+      "description": "Absorbed dose in rads, rd (0.01 Gy; NIST SP 811, Appendix B; NIST HB 44, Appendix C), an AbsorbedDose: the symbol is \"rd\", not \"rad\", which is the radian's (Radian).",
       "dim": "m²·s⁻²",
       "long": "rad",
       "plural": "rads",
@@ -7289,7 +7289,7 @@
         "PicaPrinters"
       ],
       "scale": "5.0292",
-      "symbol": "rd"
+      "symbol": "rod"
     },
     "RodUsSurvey": {
       "description": "Rod (US survey): 16.5 survey ft.",
@@ -7332,7 +7332,7 @@
         "PicaPrinters"
       ],
       "scale": "19800/3937",
-      "symbol": "rd (US survey)"
+      "symbol": "rod (US survey)"
     },
     "Roentgen": {
       "description": "Exposure in röntgens, R (2.58·10⁻⁴ C/kg exactly, SI Brochure, 9th ed., table 8), an Exposure: not an absorbed dose or a dose equivalent, though all three were once confused.",

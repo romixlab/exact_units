@@ -80,7 +80,7 @@ crate::unit! {
     ///
     /// - NIST HB 44 App. C: §2 Units of length, Gunter's or surveyors chain units
     /// - 85 FR 62698: survey foot deprecated after 31 Dec 2022, units on it now on the international foot
-    pub struct RodInternational = "rd", [m 1], Exact(12573 / 1, pow10 -4, pow2 2);
+    pub struct RodInternational = "rod", [m 1], Exact(12573 / 1, pow10 -4, pow2 2);
 
     /// Chain (Gunter's, international foot): 66 ft = 22 yd.
     ///
@@ -140,7 +140,7 @@ crate::unit! {
     /// - NIST SP 811: B.6 US survey foot and units based on it
     /// - 85 FR 62698: survey foot deprecated after 31 Dec 2022, units on it now on the international foot
     /// - NIST SP 811: B.8 row of this unit
-    pub struct RodUsSurvey = "rd (US survey)", [m 1], Exact(99 / 3937, pow10 2, pow2 1);
+    pub struct RodUsSurvey = "rod (US survey)", [m 1], Exact(99 / 3937, pow10 2, pow2 1);
 
     /// Chain (US survey): 66 survey ft. Legacy: survey foot deprecated after 31 Dec 2022.
     ///
@@ -301,7 +301,7 @@ crate::unit! {
     /// - NIST HB 44 App. C: §5 Tables of equivalents, Units of capacity or volume
     /// - 1959 yard and pound (24 FR 5348): Units of volume: cord
     /// - NIST SP 811: B.8 row of this unit
-    pub struct Cord = "cd", [m 3], Exact(55306341 / 1, pow10 -12, pow2 16);
+    pub struct Cord = "cord" (long "cord"), [m 3], Exact(55306341 / 1, pow10 -12, pow2 16);
 
     /// Register ton: 100 ft³.
     ///

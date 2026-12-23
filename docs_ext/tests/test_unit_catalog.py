@@ -60,8 +60,7 @@ def test_an_ambiguous_bare_symbol_is_refused(catalog):
         resolve_expression("min", catalog)
 
 
-def test_an_ambiguous_symbol_resolves_once_prefixed(catalog):
-    # mcd is a millicandela, never a millicord: Cord takes no prefix, so only one candidate ever matches.
+def test_a_prefixed_symbol_resolves(catalog):
     (kind, factor), = resolve_expression("mcd", catalog)
     assert factor.anchor == "sym-cd"
     assert "candela" in factor.tooltip

@@ -394,7 +394,7 @@ counted units, and the kinds that keep look-alike quantities apart.
   lines and the catalogue they declare by `tests/q_symbols.rs` (`just q-symbols`), and `just test` fails when it or
   the book's page is stale. A symbol that reads two ways is refused with what to write instead: its own lines, the
   stem of a qualified symbol (`gal (US)`), and every split into a prefix and a unit that takes it (`cd` is the
-  candela and the cord, never a centi-day; `yd` is the yard); readings with the same exact value fold (`km`). A
+  candela, never a centi-day; `yd` is the yard); readings with the same exact value fold (`km`). A
   qualified symbol's stem is never read as one of its units (`ft`, `qt`, `oz` refused: no bare default). Prefixes
   only on the units the SI lets take one, the tonne's from kilo up. Every symbol resolves as the generator says, and the run-time text reader reads each the same or
   not at all. Book: [The symbols of `q!`](docs/start/symbols.md).
@@ -402,7 +402,7 @@ counted units, and the kinds that keep look-alike quantities apart.
   lines and the catalogue they declare by `tests/q_symbols.rs` (`just q-symbols`), and `just test` fails when it or
   the book's page is stale. A symbol that reads two ways is refused with what to write instead: its own lines, the
   stem of a qualified symbol (`gal (US)`), and every split into a prefix and a unit that takes it (`cd` is the
-  candela and the cord, never a centi-day; `yd` is the yard); readings with the same exact value fold (`km`). A
+  candela, never a centi-day; `yd` is the yard); readings with the same exact value fold (`km`). A
   qualified symbol's stem is never read as one of its units (`ft`, `qt`, `oz` refused: no bare default). Prefixes
   only on the units the SI lets take one, the tonne's from kilo up. Every symbol resolves as the generator says, and the run-time text reader reads each the same or
   not at all. Book: [The symbols of `q!`](docs/start/symbols.md).
@@ -518,9 +518,8 @@ counted units, and the kinds that keep look-alike quantities apart.
   defined, so `Provenance::Conventional { source: "NUBASE2020", year: 2021 }`, Kondev et al., Chinese Phys. C 45,
   030001 (2021), §2.3). None of the five nuclear-specific units (barn, curie, rad, rem, röntgen) or the Julian and
   Gregorian years carries `conventional`: each is an exact number from an authoritative source (an SI Brochure
-  table, a CGPM resolution), as a customary unit's legal definition is, not a measured physical property. With
-  `customary` too, q!'s generated table (UNIT-11) refuses "rd", naming `Rad` beside
-  `customary::RodInternational` and `RodUsSurvey`: `rad` stays the radian's unqualified. The generator also refuses
+  table, a CGPM resolution), as a customary unit's legal definition is, not a measured physical property. `rad`
+  stays the radian's unqualified. The generator also refuses
   the bare stems of the qualified year symbols: "a" names both `JulianYear` and `GregorianYear` (they share it),
   "y" names `TropicalYearNubase2020` alone (a qualified symbol, no bare default) — a bare year is refused even at
   the single letter, not only the word. The book's
@@ -528,7 +527,7 @@ counted units, and the kinds that keep look-alike quantities apart.
   `unit!` declarations of the dalton, the barn, the curie and NUBASE's year dropped (the fluence rate is UNIT-13's
   `PerSquareCentimeterSecond` now). Tests: `tests/units.rs` (`nuclear_units`, dimensions, quantities and exact conversions; `derived_names`
   and `symbols_are_unique_but_for_shared_units` updated for `CoulombPerKilogram`), `tests/quantities.rs` (`Exposure`
-  in `TREE`/`DEFS`), `tests/compile_fail/q_symbols_nuclear.rs` ("rd" refused with both features on). P2401#10nov-1911d.
+  in `TREE`/`DEFS`), `tests/units.rs` (`cd_and_rd_read_one_way`). P2401#10nov-1911d.
 - ✅ **UNIT-19 Data rates in bit/s and B/s** (P2401#11nov-0946d, P2401#25oct-1944) — `units::BitPerSecond` (`Per<Bit, Second>`) and `units::BytePerSecond` (`Per<Byte, Second>`), features `information` and `time`: one dimension (bit·s⁻¹), exact to each other through `convert`, never a `Baud` (a symbol rate) or a `Hertz`. A prefix on a quotient goes on a numerator that takes it, judged by the unit's own prefixes and not by its scale being a power of ten, so the byte (8 bit) writes `kB/s` (was `k(B/s)`), and binary prefixes go there too: `KiB/s`, `Mibit/s`, `KiB/sample`, each read back from the same text; `Ki(V/s)` stays where the numerator takes no binary prefix. Tests: `tests/units.rs` (`data_rates`), `tests/props/unit_text.rs` (`data_rates`, both rates in the quotient walk).
 - ✅ **UNIT-20 Standard gravity, g_n** — `units::StandardGravity`, feature `mechanical`: 9.80665 m/s² exactly, the standard acceleration of free fall of the 3rd CGPM (1901), a defined value with `Provenance::Defined`. Its symbol is "g_n" (ASCII, as `Btu_IT` writes a subscript), since the bare "g" is the gram's and no symbol may read two ways. It takes no prefix, as "mg" is a milligram; UCUM `[g]`, long name "standard gravity". It has the dimension and quantity of `units::Acceleration`, so `convert` between them is exact or `None`. Tests: `tests/units.rs` (`standard_gravity`: the scale, round trips, `units::ALL`, display, `Registry` and `exact!` reading).
 - ✅ **UNIT-22 prefix-on-first-factor: a prefix binds to a unit's first factor and takes its power** — A prefix written on a power or a product goes on its first factor, as the SI writes it: `mm²` is 10⁻⁶ m², `cm³` is 10⁻⁶ m³, `mN·m`, `µV·A`, `mV²`, `mm⁻¹`. On a power of the metre d, c, m, µ, n (and k on m², m⁻¹) move inside; on another unit's power the prefixes by thousands it takes. A first factor that takes no prefix (`kg·m²`, `g_n`, `min`, `°/s`) keeps the prefix on the whole unit, in parentheses. `Volume` and `VolumetricFlow` print in cubic metres (`5 cm³`, `5 dm³/s`), and `Density` and `MolarConcentration` per cubic metre (`5 mg/m³`, `5 mmol/m³`): a value keeps its unit, and one in litres is a `Litre` or a `Per<Gram, Litre>` (`5 mg/L`). `Exact`'s `{}` and `auto_prefix` choose the prefix that puts the leading digit from 1 to 999 on the first factor, centi only on a power of the metre and only where no prefix by thousands fits, else the closest. Old text still reads: litres on the two volume markers, `m(N·m)`, `µ(V·A)`; the `Registry` reads a prefixed compound symbol (`12.5 mN·m` as a `Torque`). Tests: `tests/units.rs` (`a_prefix_on_a_power_takes_the_power`, `older_spellings_read`, each text read back by `str::parse` and the `Registry`), `tests/props/unit_text.rs` (every marker with a power in every SI prefix, `Wavenumber` included), `tests/dynamic.rs`.

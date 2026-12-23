@@ -13,8 +13,7 @@
 //! - Prefixes go only on the units the SI lets take one: a coherent SI unit, and g, L, eV; t from kilo up; bit and B
 //!   take the binary prefixes too. Never h, min, d, °, a customary unit or a counted one.
 //! - A symbol's readings are its own lines, the stems, and every split into a prefix and a unit that takes that
-//!   prefix (`cd` is the candela and the cord, but no centi-day, as the day takes no prefix; `mcd` is a millicandela,
-//!   never a millicord).
+//!   prefix (`cd` is the candela, but no centi-day, as the day takes no prefix).
 //!   Readings of the same dimension, kind and exact scale fold (`km` is `Kilometre` and kilo `Meter`); a symbol left
 //!   with two is refused, with its readings as what to write instead.
 //! - Every unit group is on, so which symbols are refused never depends on the features a build turns on.
@@ -398,7 +397,7 @@ fn generate() -> Generated {
             })
             .collect();
         readings.extend(stems.get(c).into_iter().flatten().cloned());
-        // a symbol splits only into a prefix and a unit that takes it: `yd` is no yocto-day, `mcd` no millicord
+        // a symbol splits only into a prefix and a unit that takes it: `yd` is no yocto-day
         for p in PREFIXES {
             let Some(rest) = c.strip_prefix(p.text) else {
                 continue;
@@ -438,7 +437,7 @@ fn generate() -> Generated {
     }
 
     // The table's lines: a refused symbol keeps its line only where it takes prefixes (and is the only one that
-    // does), so `mcd` is a millicandela although `cd` is refused; a line a prefix on another reads the same way
+    // does), so a prefixed one still reads although the bare one is refused; a line a prefix on another reads the same way
     // (`km`, `Kilometre`, is kilo `Meter`) gives way to the split, which keeps `km/h` in metres.
     let mut units: Vec<Sym> = Vec::new();
     for s in &syms {
@@ -1187,7 +1186,7 @@ macro_rules! by_marker {
     ($marker:expr, $f:ident $args:tt) => {
         by_marker!(@list $marker, $f $args;
             Absorbance, Ampere, Arcminute, Arcsecond, AtmosphereStandard, AtmosphereTechnical, Barn, Baud, Becquerel, Bit, Block, BtuIt,
-            BtuMean, BtuTh, Byte, CalorieFoodIt, CalorieFoodTh, CalorieIt, CalorieMean, CalorieTh, Candela,
+            BtuMean, BtuTh, Byte, CalorieFoodIt, CalorieFoodTh, CalorieIt, CalorieMean, CalorieTh, Candela, Cord,
             Cental, Char, Chunk, CircularMil, Code, Coulomb, Curie, Cycle, Dalton, Day, Degree, Doubleword, ElectronVolt, Entry,
             Farad, Frame, Gon, Grain, Gram, Gray, Halfword, Hand, Henry, Hertz, Hour, Inch, Item, JulianYear, Joule, Katal, Kelvin,
             KilocalorieIt, KilocalorieTh, KilogramForce, Kip, Knot, Ksi, Line, Litre, Lumen, Lux, Meter,

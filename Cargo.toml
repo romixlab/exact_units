@@ -172,8 +172,7 @@ information = []
 # Opt-in only, not in `quantities` or `std`: an API without them pays nothing for them
 customary = []
 # Dalton, Barn, Curie, Rad ("rd"), Rem, Roentgen and named years (JulianYear, GregorianYear,
-# TropicalYearNubase2020) outside the SI. Opt-in only, not in `quantities` or `std`, as `customary` is: with
-# `customary` too, q! refuses "rd" (the rad, not the radian), naming both it and `customary::RodInternational`.
+# TropicalYearNubase2020) outside the SI. Opt-in only, not in `quantities` or `std`, as `customary` is.
 nuclear = []
 # Item, Sample, Frame, Packet, Line, Row, Record, Entry, Cycle, Block, Sector, Chunk, Char, Code, Event, Pulse, Tick, Channel, Pin,
 # Step, Segment, Session, Boot, Operation, Argument, Filter, Fifo, Buffer, TimeQuantum, Scan, Month: counted bases, each a dimension of its own

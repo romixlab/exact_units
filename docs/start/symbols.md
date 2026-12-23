@@ -95,6 +95,7 @@ The symbols `q!` reads as a unit marker, and the feature each needs. `%`, `‰`,
 | `chunk` | `Chunk` | `counting` | none |
 | `cmil` | `CircularMil` | `customary` | none |
 | `code` | `Code` | `counting` | none |
+| `cord` | `Cord` | `customary` | none |
 | `ctl` | `Cental` | `customary` | none |
 | `cycle` | `Cycle` | `counting` | none |
 | `d` | `Day` | `time` | none |
@@ -152,6 +153,7 @@ The symbols `q!` reads as a unit marker, and the feature each needs. `%`, `‰`,
 | `px` | `Pixel` | `counting` | none |
 | `quad` | `Quad` | `customary` | none |
 | `rad` | `Radian` | `angle` | SI |
+| `rd` | `Rad` | `nuclear` | none |
 | `record` | `Record` | `counting` | none |
 | `rem` | `Rem` | `nuclear` | none |
 | `request` | `Request` | `counting` | none |
@@ -221,7 +223,6 @@ Each reads more than one way, so `q!` refuses it and names the readings. Write t
 | `bbl` | `BarrelPetroleum`, `BarrelFermentedLiquor`, `BarrelLiquidState`, `BarrelCistern`, `BarrelProofSpirits`, `BarrelDry`, `BarrelCranberry` | `q!(1 BarrelPetroleum)`, `q!(1 BarrelFermentedLiquor)`, `q!(1 BarrelLiquidState)`, `q!(1 BarrelCistern)`, `q!(1 BarrelProofSpirits)`, `q!(1 BarrelDry)`, `q!(1 BarrelCranberry)` |
 | `bu` | `BushelUs`, `BushelImperial` | `q!(1 BushelUs)`, `q!(1 BushelImperial)` |
 | `cable` | `CableUs` | `q!(1 CableUs)` |
-| `cd` | `Candela`, `Cord` | `q!(1 Candela)`, `q!(1 Cord)` |
 | `ch` | `ChainInternational`, `ChainUsSurvey` | `q!(1 ChainInternational)`, `q!(1 ChainUsSurvey)` |
 | `cup` | `CupUs`, `CupFda` | `q!(1 CupUs)`, `q!(1 CupFda)` |
 | `cwt` | `HundredweightShort`, `HundredweightLong` | `q!(1 HundredweightShort)`, `q!(1 HundredweightLong)` |
@@ -249,7 +250,7 @@ Each reads more than one way, so `q!` refuses it and names the readings. Write t
 | `pt` | `PointDtp`, `PointPrinters`, `PintUsLiquid`, `PintUsDry`, `PintImperial` | `q!(1 PointDtp)`, `q!(1 PointPrinters)`, `q!(1 PintUsLiquid)`, `q!(1 PintUsDry)`, `q!(1 PintImperial)` |
 | `qr` | `QuarterImperialVolume`, `QuarterMass` | `q!(1 QuarterImperialVolume)`, `q!(1 QuarterMass)` |
 | `qt` | `QuartUsLiquid`, `QuartUsDry`, `QuartImperial` | `q!(1 QuartUsLiquid)`, `q!(1 QuartUsDry)`, `q!(1 QuartImperial)` |
-| `rd` | `Rad`, `RodInternational`, `RodUsSurvey` | `q!(1 Rad)`, `q!(1 RodInternational)`, `q!(1 RodUsSurvey)` |
+| `rod` | `RodInternational`, `RodUsSurvey` | `q!(1 RodInternational)`, `q!(1 RodUsSurvey)` |
 | `tbsp` | `TablespoonUs`, `TablespoonFda` | `q!(1 TablespoonUs)`, `q!(1 TablespoonFda)` |
 | `thm` | `ThermEc`, `ThermUs` | `q!(1 ThermEc)`, `q!(1 ThermUs)` |
 | `ton` | `TonWater`, `TonLong` | `q!(1 TonWater)`, `q!(1 TonLong)` |
@@ -378,7 +379,7 @@ These `unit!` symbols are no `q!` symbol: a compound one is written with operato
 | ft (US survey) | `FootUsSurvey` |
 | mi (US survey) | `MileUsSurvey` |
 | li (US survey) | `LinkUsSurvey` |
-| rd (US survey) | `RodUsSurvey` |
+| rod (US survey) | `RodUsSurvey` |
 | ch (US survey) | `ChainUsSurvey` |
 | fur (US survey) | `FurlongUsSurvey` |
 | fath (US survey) | `FathomUsSurvey` |

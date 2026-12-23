@@ -72,7 +72,7 @@ class UnitEntry:
 class Catalog:
     units: dict[str, UnitEntry]
     folded: dict[str, str]  # symbol -> "kilo Meter"
-    refused: dict[str, str]  # symbol -> "Candela, Cord"
+    refused: dict[str, str]  # symbol -> "FootInternational, FootUsSurvey"
     origins: dict[str, str]  # a written form, bare or quoted -> path ("Celsius")
     levels: dict[str, str]  # symbol -> bare marker ("Db")
 
@@ -200,8 +200,7 @@ def resolve_base(base: str, catalog: Catalog) -> Factor:
             raise UnitSymbolError(f"unit_catalog: no entry for level {marker!r} in unit_info.json")
         return Factor(text=base, anchor=f"sym-{base}", tooltip=_tooltip(info, marker))
 
-    # A prefix on a symbol that takes it: "keV" = kilo `ElectronVolt`, "mcd" = milli `Candela` (never milli `Cord`,
-    # as `Cord` takes no prefix: only one candidate ever matches).
+    # A prefix on a symbol that takes it: "keV" = kilo `ElectronVolt`, "mcd" = milli `Candela`.
     candidates = []
     for prefix_symbol, prefix in PREFIX_INFO.items():
         if not base.startswith(prefix_symbol) or len(base) <= len(prefix_symbol):

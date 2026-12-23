@@ -171,7 +171,7 @@ fn symbols_and_prefixes() {
     assert!(matches!(resolve("dam"), Ok(Symbol::Unit { prefix: Some(p), .. }) if p.text == "da"));
     assert!(matches!(resolve("°C"), Ok(Symbol::Origin(_))));
     assert_eq!(resolve("kmh"), Ok(Symbol::Unknown));
-    for bad in ["min", "gal", "ft", "cd", "dB", "kh", "mdeg", "KiV", "kin"] {
+    for bad in ["min", "gal", "ft", "rod", "dB", "kh", "mdeg", "KiV", "kin"] {
         assert!(resolve(bad).is_err(), "{bad}");
     }
 }
