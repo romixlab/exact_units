@@ -41,8 +41,8 @@ assert_eq!(pad_loss.as_gain(), pad_gain);
 ## Attenuation per length
 
 [`Metres100`, `Feet100` and `Kilometre`](decibels.md#neper) are lengths of their own so that a rate prints as its
-datasheet does, and `Fixed::over` turns a rate into the loss across a run of cable. It multiplies in `f64` and
-rounds the product once by the `Rounding` you pass, as `times_into` does. A single-mode fibre's spec sheet,
+datasheet does, and `Fixed::over` turns a rate into the loss across a run of cable. The length's unit
+cancels, and the exact product is rounded once by the `Rounding` you pass. A single-mode fibre's spec sheet,
 0.18 dB/[[km]] at 1550 [[nm]], over an 80 [[km]] span:
 
 ```rust

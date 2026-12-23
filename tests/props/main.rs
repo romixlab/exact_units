@@ -37,6 +37,8 @@ mod field;
 mod first_order;
 #[cfg(not(any(kani, fuzzing)))]
 mod float_conv;
+#[cfg(not(any(kani, fuzzing)))]
+mod float_product;
 mod format;
 #[cfg(feature = "dimensionless")]
 mod image_codecs;

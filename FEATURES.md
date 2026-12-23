@@ -617,7 +617,7 @@ non-linear named scales.
   a datasheet's positive dB/100 m is typed as written and never mixes with a gain. Done (piece 1, e8af146): units
   `Neper`, `Decibel`, `NeperLoss`, `DecibelLoss`; `Loss<L>` over the `Level` / `LossLevel` traits, carried through
   `Per`; `as_loss` / `as_gain` negating by the bound's policy; the gain edge `to_level` / `to_gain` (`std` or
-  `libm`; `to_level` and `over` round by a `Rounding`, P2401#7nov-1843); `Dim::strip_neper` for exports; `Fixed::convert_rounded` (dB to Np in integers); `fixed!(v in S)` /
+  `libm`; `to_level` rounds by a `Rounding`, P2401#7nov-1843); `Dim::strip_neper` for exports; `Fixed::convert_rounded` (dB to Np in integers); `fixed!(v in S)` /
   `from_decimal_in`; `unit!` lines taking `counted(Other)` and `ln2` / `ln10` exponents. Done (piece 3, damping,
   cd88312): `DampingCoefficient` δ (`Per<Loss<Neper>, Second>`) and `LogarithmicDecrement` Λ
   (`Per<Loss<Neper>, Cycle>`), signed as a loss; markers `DampingRatio` ζ and `QualityFactor` Q, numbers of kinds
@@ -630,8 +630,8 @@ non-linear named scales.
   `Per<Loss<Neper>, Meter>` by halving, closing the factor-2 bug; τ = ln 10 · A through `convert` /
   `convert_rounded` / `fixed!`; `to_gain` into a ratio of powers is the transmittance T. Done (piece 2, length,
   ea0f331): `Metres100`, `Feet100` (feature `customary`) and `Kilometre`, lengths of their own so a rate prints as
-  its datasheet does ("dB/100 ft", "dB/100 m", "dB/km"); `Fixed::over` (a rate times a length, settled through
-  `f64`). Done (piece 4, ultrasound, b114829): `FrequencyScaledAttenuation` (dB per `CentimetreMegahertz`),
+  its datasheet does ("dB/100 ft", "dB/100 m", "dB/km"); `Fixed::over` (a rate times a length, the exact
+  product rounded once). Done (piece 4, ultrasound, b114829): `FrequencyScaledAttenuation` (dB per `CentimetreMegahertz`),
   α(f) = α₀·f through `times_into` then `convert` (cm·MHz divided by hertz settles to a length by the product
   table's dimension rule). Done (piece 7, book page): "Levels per length, time and frequency", tying pieces 2–5
   together (attenuation per length, damping per time, the ultrasound rate, Beer-Lambert) and why Np/s, rad/s and

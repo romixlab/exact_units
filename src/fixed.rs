@@ -30,6 +30,9 @@ pub mod prefix;
 mod product;
 pub(crate) use product::{Requant, check as check_product};
 mod exact_float;
+pub(crate) use exact_float::Factor;
+#[cfg(feature = "levels")]
+pub(crate) use exact_float::times;
 mod rounding;
 pub(crate) mod runtime;
 pub(crate) use rounding::{div_i128 as round_div_i128, nearest_entry, settle as settle_i128};
@@ -1568,14 +1571,14 @@ impl Conversion {
 
     /// The factor for [exact_float]: the fraction, or the fixed point where it isn't one.
     #[inline(always)]
-    fn factor(self) -> exact_float::Factor {
+    fn factor(self) -> Factor {
         match self.fixed_point {
-            Some((m, shift)) => exact_float::Factor {
+            Some((m, shift)) => Factor {
                 num: u128::from(m),
                 den: 1,
                 shift,
             },
-            None => exact_float::Factor {
+            None => Factor {
                 num: self.num,
                 den: self.den,
                 shift: 0,
@@ -1693,7 +1696,7 @@ impl Conversion {
 /// factor of a named step ([radiation](crate::radiation)'s weightings).
 #[cfg(feature = "radiation")]
 pub(crate) fn scale_by<T: Storage>(x: T, num: u64, den: u64, r: Option<Rounding>) -> Option<T> {
-    let f = exact_float::Factor {
+    let f = Factor {
         num: u128::from(num),
         den: u128::from(den),
         shift: 0,
@@ -1716,7 +1719,7 @@ pub(crate) fn from_fraction<T: Storage>(x: crate::Fraction, r: Option<Rounding>)
     // a float exactly or rounded once: the parts in u128, `None` for a fraction whose parts have no u128 form
     let n = i128::try_from(x.numer()?).ok()?;
     let n = if x.is_negative() { n.checked_neg()? } else { n };
-    let f = exact_float::Factor {
+    let f = Factor {
         num: 1,
         den: x.denom()?,
         shift: 0,
@@ -1731,7 +1734,7 @@ fn rescale<T: Storage>(x: Repr, scale: Magnitude) -> Option<T> {
         Repr::Int(x) if !T::IS_FLOAT => T::from_int(scale.apply_int(x)?),
         x => {
             let (num, den) = scale.to_ratio()?;
-            let f = exact_float::Factor { num, den, shift: 0 };
+            let f = Factor { num, den, shift: 0 };
             exact_float::convert(x, f, None, Overflow::Checked)
         }
     }

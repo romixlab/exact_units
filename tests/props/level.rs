@@ -118,11 +118,7 @@ pub(crate) fn molar_product(epsilon: u8, l: u8, c: u8) {
     assert_eq!(a.map(Fixed::get), Some(want), "{epsilon} {l} {c}");
 }
 
-/// `a` mdB/m of loss over `b` cm is `a · b / 100` mdB of loss exactly, rounded by `r`. `over` multiplies in
-/// `f64`, so where the exact value is a rounding step of `r` (whole for `Floor`, `Ceil` and `Truncate`, a half for the
-/// nearest modes) it may land on the neighbour, as documented; anywhere else it is `r`'s rounding of the exact
-/// product.
-#[cfg(any(feature = "std", feature = "libm"))]
+/// `a` mdB/m of loss over `b` cm is `a · b / 100` mdB of loss exactly, rounded by `r`, at a rounding step too.
 pub(crate) fn rate_over(a: i16, b: i16, r: Rounding) {
     let p = i128::from(a) * i128::from(b);
     let want = round_div(p, 100, r);
@@ -130,20 +126,7 @@ pub(crate) fn rate_over(a: i16, b: i16, r: Rounding) {
     let length = Fixed::<Meter, Centi, i16>::new(b);
     let got: Option<Fixed<Loss<Decibel>, Milli, i32>> = rate.over(length, r);
     let got = got.map(|f| i128::from(f.get()));
-    let on_step = match r {
-        Rounding::NearestEven | Rounding::NearestAway | Rounding::NearestCeil => {
-            p.rem_euclid(100) == 50
-        }
-        Rounding::Floor | Rounding::Ceil | Rounding::Truncate => p.rem_euclid(100) == 0,
-    };
-    if on_step {
-        assert!(
-            got.is_some_and(|g| (g - want).abs() <= 1),
-            "{a} mdB/m over {b} cm {r:?}: {got:?}, {want} exactly"
-        );
-    } else {
-        assert_eq!(got, Some(want), "{a} mdB/m over {b} cm {r:?}");
-    }
+    assert_eq!(got, Some(want), "{a} mdB/m over {b} cm {r:?}");
 }
 
 /// A voltage gain of `n` is `200 · lg n` tenths of a dB, rounded by `r` against `f64`'s `log10`, and the same negated
@@ -192,7 +175,7 @@ fn every_i16() {
     }
 }
 
-/// Every gain of a `u16` to a level, and every pair of `i8` through `over`, by every mode.
+/// Every gain of a `u16` to a level, by every mode.
 #[cfg(all(not(kani), any(feature = "std", feature = "libm")))]
 #[test]
 fn level_edges_whole() {
@@ -201,6 +184,12 @@ fn level_edges_whole() {
             gain_to_level(n, r);
         }
     }
+}
+
+/// Every pair of `i8` through `over`, by every mode.
+#[cfg(not(kani))]
+#[test]
+fn over_whole() {
     for a in i8::MIN..=i8::MAX {
         for b in i8::MIN..=i8::MAX {
             for r in super::reference::MODES {
@@ -225,7 +214,6 @@ mod tests {
     }
 
     proptest! {
-        #[cfg(any(feature = "std", feature = "libm"))]
         #[test]
         fn rate_over_i16(a in strategy::i16(), b in strategy::i16(), r in strategy::mode()) {
             rate_over(a, b, r);

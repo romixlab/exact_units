@@ -487,33 +487,14 @@ impl<U: Unit, P: crate::FixedScale, T: crate::Storage, B: crate::Bounds<T>> Fixe
     }
 }
 
-/// `v`'s value in the coherent unit of its dimension, as `to_db` works one out: its stored number, by `P`'s scale,
-/// by the unit's own factor.
-#[cfg(any(feature = "std", feature = "libm"))]
-fn coherent_f64<U: Unit, P: crate::FixedScale, T: crate::Storage, B: crate::Bounds<T>>(
-    v: Fixed<U, P, T, B>,
-) -> f64 {
-    let x = match v.get().to_repr() {
-        #[expect(
-            clippy::as_conversions,
-            clippy::cast_precision_loss,
-            reason = "a rate times a length is worked out in f64, rounded"
-        )]
-        crate::Repr::Int(i) => i as f64,
-        crate::Repr::Float(x) => x,
-    };
-    x * P::SCALE.to_f64() * U::EXPR.factor()
-}
-
-#[cfg(any(feature = "std", feature = "libm"))]
 impl<L: Unit, X: Unit, P: crate::FixedScale, T: crate::Storage, B: crate::Bounds<T>>
     Fixed<Per<L, X>, P, T, B>
 {
     /// This rate over `length`: what it adds up to across it (a cable's dB/100 m times its length in meters is its
-    /// total loss in dB), in scale `P2` and storage `T2`. The two values' coherent numbers multiply in `f64`, then the
-    /// product settles into `P2 · L`, rounded once by `r` for an integer `T2` (a float `T2` takes the nearest float).
-    /// The `f64` product is not the exact one: within an ulp of a rounding step the result can be one step off.
-    /// `None` where it doesn't fit `T2`. Feature `std` or `libm`.
+    /// total loss in dB), in scale `P2` and storage `T2`: the exact product, rounded once by `r`, into a float `T2` too.
+    /// `X` cancels, whatever its factor, so only the scales count; one with a power of π or a half exponent in it is
+    /// multiplied as its 64-bit fixed point, as [to_rounded](Fixed::to_rounded) does. `None` where it doesn't fit
+    /// `T2`.
     ///
     /// ```
     /// # #[cfg(all(feature = "levels", feature = "mechanical"))] {
@@ -543,42 +524,14 @@ impl<L: Unit, X: Unit, P: crate::FixedScale, T: crate::Storage, B: crate::Bounds
         length: Fixed<X, PX, TX, BX>,
         r: crate::Rounding,
     ) -> Option<Fixed<L, P2, T2>> {
-        over(self, length, r)
+        let f = const { crate::fixed::Factor::of(P::SCALE.mul(PX::SCALE).div(P2::SCALE)) };
+        crate::fixed::times(
+            self.get().to_repr(),
+            length.get().to_repr(),
+            f,
+            Some(r),
+            crate::Overflow::Checked,
+        )
+        .and_then(Fixed::from_number)
     }
-}
-
-/// The product of a rate `Per<L, X>` and a `length` in `X`, settled into `L`'s own `P2 · T2`: both sides' coherent
-/// numbers multiply, and the result is read back out through `L`'s own factor, rounded by `r`.
-#[cfg(any(feature = "std", feature = "libm"))]
-fn over<
-    L: Unit,
-    X: Unit,
-    P: crate::FixedScale,
-    T: crate::Storage,
-    B: crate::Bounds<T>,
-    P2: crate::FixedScale,
-    T2: crate::Storage,
-    PX: crate::FixedScale,
-    TX: crate::Storage,
-    BX: crate::Bounds<TX>,
->(
-    rate: Fixed<Per<L, X>, P, T, B>,
-    length: Fixed<X, PX, TX, BX>,
-    r: crate::Rounding,
-) -> Option<Fixed<L, P2, T2>> {
-    let level = coherent_f64(rate) * coherent_f64(length);
-    let x = level / const { P2::SCALE.to_f64() * L::EXPR.factor() };
-    if !x.is_finite() {
-        return None;
-    }
-    let x = if T2::IS_FLOAT {
-        x
-    } else {
-        crate::fixed::round_f64(x, r)
-    };
-    // x is finite, so the storage's value is a number
-    Some(Fixed::new_unchecked(crate::fixed::settle_f64(
-        x,
-        crate::Overflow::Checked,
-    )?))
 }

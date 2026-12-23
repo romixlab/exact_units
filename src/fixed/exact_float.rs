@@ -5,9 +5,12 @@
 //!
 //! The work is a 128 × 128-bit multiply and one division of 256 bits by the denominator: by `u64` digits where the
 //! denominator is below 2⁶⁴ (every prefix and decimal scale), a bit at a time past it.
+//!
+//! A product of two numbers ([times]) goes the same way: one rounding, of the exact result.
 
 use super::rounding::{Overflow, Rounding, settle, settle_f64};
 use super::storage::{Repr, Storage};
+use crate::Magnitude;
 use core::cmp::Ordering;
 
 /// The factor `num / den · 2^shift`: a fraction of integers (`shift` 0), or a factor that isn't one as its 64-bit
@@ -17,6 +20,30 @@ pub(crate) struct Factor {
     pub(crate) num: u128,
     pub(crate) den: u128,
     pub(crate) shift: i32,
+}
+
+impl Factor {
+    /// The factor of a product: `m` as its fraction, or its 64-bit fixed point (within 2⁻⁶⁴ of it) where it isn't one.
+    #[expect(
+        clippy::as_conversions,
+        reason = "const fn: From is not const on stable; a u64 widens into u128"
+    )]
+    pub(crate) const fn of(m: Magnitude) -> Factor {
+        if m.has_measured() {
+            // μ₀, G or m_u left in the factor: no value without a named set
+            crate::MagnitudeError::Measured.panic();
+        }
+        if let Some((num, den)) = m.to_ratio() {
+            Factor { num, den, shift: 0 }
+        } else {
+            let (num, shift) = m.fixed_point();
+            Factor {
+                num: num as u128,
+                den: 1,
+                shift,
+            }
+        }
+    }
 }
 
 /// A binary float format: `bits` of mantissa (the hidden one included), normal exponents `1 - max_exp ..= max_exp`,
@@ -188,8 +215,62 @@ fn div(n: (u128, u128), d: u128) -> ((u128, u128), bool) {
     ((qh, ql), r != 0)
 }
 
+/// An integer or a finite float as `±m · 2^e`, exactly.
+#[derive(Copy, Clone)]
+struct Binary {
+    neg: bool,
+    m: u128,
+    e: i64,
+}
+
+impl Binary {
+    /// `None` for NaN and ±∞.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "the exponent field is below 2¹¹, so the exponents are within ±1100"
+    )]
+    fn of(x: Repr) -> Option<Binary> {
+        match x {
+            Repr::Int(i) => Some(Binary {
+                neg: i < 0,
+                m: i.unsigned_abs(),
+                e: 0,
+            }),
+            Repr::Float(y) if !y.is_finite() => None,
+            Repr::Float(y) => {
+                let b = y.to_bits();
+                let field = i64::try_from((b >> 52) & 0x7ff).ok()?;
+                let frac = b & ((1 << 52) - 1);
+                let (mant, e) = if field == 0 {
+                    (frac, -1074)
+                } else {
+                    (frac | (1 << 52), field - 1075)
+                };
+                Some(Binary {
+                    neg: b >> 63 != 0,
+                    m: u128::from(mant),
+                    e,
+                })
+            }
+        }
+    }
+
+    /// `self · rhs`, for numbers of storages.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "a storage has at most 64 bits, so the product fits 128; the exponents are within ±1100"
+    )]
+    fn times(self, rhs: Binary) -> Binary {
+        Binary {
+            neg: self.neg != rhs.neg,
+            m: self.m * rhs.m,
+            e: self.e + rhs.e,
+        }
+    }
+}
+
 impl Quotient {
-    /// `±a · f`, `a` a magnitude times `2^exp`.
+    /// `x · f`.
     #[expect(
         clippy::arithmetic_side_effects,
         reason = "bit lengths are at most 256, so s is within ±256 and the exponents stay far inside i64"
@@ -203,11 +284,11 @@ impl Quotient {
         clippy::as_conversions,
         reason = "between small integers: bit lengths and shifts of at most 256"
     )]
-    fn of(neg: bool, a: u128, exp: i64, f: Factor) -> Quotient {
-        let n = mul_wide(a, f.num);
+    fn of(x: Binary, f: Factor) -> Quotient {
+        let n = mul_wide(x.m, f.num);
         if n == (0, 0) || f.den == 0 {
             return Quotient {
-                neg,
+                neg: x.neg,
                 m: 0,
                 e: 0,
                 sticky: false,
@@ -222,36 +303,23 @@ impl Quotient {
             shr(n, (-s) as u32)
         };
         let ((qh, ql), rem) = div(n, f.den);
-        let (mut m, mut e, mut sticky) = (ql, exp + i64::from(f.shift) - s, out || rem);
+        let (mut m, mut e, mut sticky) = (ql, x.e + i64::from(f.shift) - s, out || rem);
         if qh != 0 {
             sticky |= m & 1 != 0;
             m = (m >> 1) | (1 << 127);
             e += 1;
         }
-        Quotient { neg, m, e, sticky }
+        Quotient {
+            neg: x.neg,
+            m,
+            e,
+            sticky,
+        }
     }
 
     /// `x · f` for an integer or a finite float `x`, `None` for NaN and ±∞.
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "the exponent field is below 2¹¹, so the exponents are within ±1100"
-    )]
     fn of_repr(x: Repr, f: Factor) -> Option<Quotient> {
-        match x {
-            Repr::Int(i) => Some(Quotient::of(i < 0, i.unsigned_abs(), 0, f)),
-            Repr::Float(y) if !y.is_finite() => None,
-            Repr::Float(y) => {
-                let b = y.to_bits();
-                let field = i64::try_from((b >> 52) & 0x7ff).ok()?;
-                let frac = b & ((1 << 52) - 1);
-                let (mant, exp) = if field == 0 {
-                    (frac, -1074)
-                } else {
-                    (frac | (1 << 52), field - 1075)
-                };
-                Some(Quotient::of(b >> 63 != 0, u128::from(mant), exp, f))
-            }
-        }
+        Binary::of(x).map(|x| Quotient::of(x, f))
     }
 
     /// `m` cut at bit `shift` (at least 1): the bits kept, where the rest lies against half of `2^shift` (the sticky
@@ -310,7 +378,7 @@ impl Quotient {
     /// past the largest finite float; and whether it is the value exactly. Subnormals included.
     #[expect(
         clippy::arithmetic_side_effects,
-        reason = "e is within ±1500 and max_exp at most 1023, so the exponents are small; kept is below 2^bits and \
+        reason = "e is within ±2⁴⁰ and max_exp at most 1023, so the exponents are small; kept is below 2^bits and \
                   kept + 1 at most 2^bits; the biased field is at least 0 and at most 2 · max_exp"
     )]
     #[expect(
@@ -385,59 +453,103 @@ pub(crate) fn convert<T2: Storage>(
     r: Option<Rounding>,
     o: Overflow,
 ) -> Option<T2> {
-    let Some(q) = Quotient::of_repr(x, f) else {
-        let Repr::Float(y) = x else { return None };
-        return match (T2::IS_FLOAT, r) {
-            (true, _) => T2::from_float(y),
-            (false, None) => None,
-            (false, Some(_)) => settle_f64(y, o),
-        };
-    };
-    let mode = r.unwrap_or(Rounding::Truncate);
-    let o = if r.is_none() { Overflow::Checked } else { o };
-    if T2::IS_FLOAT {
-        let single = T2::BITS == 32;
-        let format = if single { F32 } else { F64 };
-        let (y, exact) = q.to_float(format, mode);
-        if r.is_none() && !exact {
-            return None;
-        }
-        let (max, inf) = if single {
-            (f64::from(f32::MAX), f64::INFINITY)
+    match Quotient::of_repr(x, f) {
+        Some(q) => q.settle(r, o),
+        None => not_finite(x, r, o),
+    }
+}
+
+/// `a · b · f` in `T2`, as [convert] gives `x · f`: the exact product, rounded once. With a NaN or ±∞ the product is
+/// the float one (0 · ∞ is NaN), settled as `convert` settles those.
+pub(crate) fn times<T2: Storage>(
+    a: Repr,
+    b: Repr,
+    f: Factor,
+    r: Option<Rounding>,
+    o: Overflow,
+) -> Option<T2> {
+    if let (Some(a), Some(b)) = (Binary::of(a), Binary::of(b)) {
+        return Quotient::of(a.times(b), f).settle(r, o);
+    }
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "a float product, NaN or ±∞ by IEEE 754"
+    )]
+    not_finite(Repr::Float(near(a) * near(b)), r, o)
+}
+
+/// The nearest `f64`: for its sign and whether it is 0, beside a NaN or ±∞.
+fn near(x: Repr) -> f64 {
+    match x {
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_precision_loss,
+            reason = "only the sign and zero matter beside a NaN or ±∞, and both stay"
+        )]
+        Repr::Int(i) => i as f64,
+        Repr::Float(y) => y,
+    }
+}
+
+/// A NaN or ±∞ in `T2`: as it is in a float, `None` or settled as [settle_f64] does in an integer.
+fn not_finite<T2: Storage>(x: Repr, r: Option<Rounding>, o: Overflow) -> Option<T2> {
+    let Repr::Float(y) = x else { return None };
+    match (T2::IS_FLOAT, r) {
+        (true, _) => T2::from_float(y),
+        (false, None) => None,
+        (false, Some(_)) => settle_f64(y, o),
+    }
+}
+
+impl Quotient {
+    /// The value in `T2`, by the rules of [convert].
+    fn settle<T2: Storage>(self, r: Option<Rounding>, o: Overflow) -> Option<T2> {
+        let mode = r.unwrap_or(Rounding::Truncate);
+        let o = if r.is_none() { Overflow::Checked } else { o };
+        if T2::IS_FLOAT {
+            let single = T2::BITS == 32;
+            let format = if single { F32 } else { F64 };
+            let (y, exact) = self.to_float(format, mode);
+            if r.is_none() && !exact {
+                return None;
+            }
+            let (max, inf) = if single {
+                (f64::from(f32::MAX), f64::INFINITY)
+            } else {
+                (f64::MAX, f64::INFINITY)
+            };
+            let sign = if self.neg { -1.0 } else { 1.0 };
+            match y {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::as_conversions,
+                    reason = "the bits of an f32 are its low 32"
+                )]
+                Rounded::Value(bits) if single => T2::from_f32(f32::from_bits(bits as u32)),
+                Rounded::Value(bits) => T2::from_float(f64::from_bits(bits)),
+                Rounded::Past => match o {
+                    Overflow::Checked => None,
+                    Overflow::Saturate => T2::from_float(sign * max),
+                    Overflow::Wrap => T2::from_float(sign * inf),
+                },
+            }
         } else {
-            (f64::MAX, f64::INFINITY)
-        };
-        let sign = if q.neg { -1.0 } else { 1.0 };
-        match y {
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::as_conversions,
-                reason = "the bits of an f32 are its low 32"
-            )]
-            Rounded::Value(bits) if single => T2::from_f32(f32::from_bits(bits as u32)),
-            Rounded::Value(bits) => T2::from_float(f64::from_bits(bits)),
-            Rounded::Past => match o {
-                Overflow::Checked => None,
-                Overflow::Saturate => T2::from_float(sign * max),
-                Overflow::Wrap => T2::from_float(sign * inf),
-            },
-        }
-    } else {
-        let (y, exact) = q.to_int(mode);
-        if r.is_none() && !exact {
-            return None;
-        }
-        match y {
-            Rounded::Value(i) => settle(i, o),
-            Rounded::Past => match o {
-                Overflow::Checked => None,
-                Overflow::Saturate => Some(T2::from_int_wrapping(if q.neg {
-                    T2::MIN_INT
-                } else {
-                    T2::MAX_INT
-                })),
-                Overflow::Wrap => Some(T2::ZERO),
-            },
+            let (y, exact) = self.to_int(mode);
+            if r.is_none() && !exact {
+                return None;
+            }
+            match y {
+                Rounded::Value(i) => settle(i, o),
+                Rounded::Past => match o {
+                    Overflow::Checked => None,
+                    Overflow::Saturate => Some(T2::from_int_wrapping(if self.neg {
+                        T2::MIN_INT
+                    } else {
+                        T2::MAX_INT
+                    })),
+                    Overflow::Wrap => Some(T2::ZERO),
+                },
+            }
         }
     }
 }

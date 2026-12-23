@@ -43,7 +43,7 @@ fn exact(x: f64) -> BigRational {
 }
 
 /// The value of `x` exactly.
-fn repr(x: Repr) -> BigRational {
+pub(crate) fn repr(x: Repr) -> BigRational {
     match x {
         Repr::Int(i) => BigRational::from_integer(i.into()),
         Repr::Float(f) => exact(f),
@@ -111,7 +111,7 @@ pub(crate) fn round_float<F: Float>(v: &BigRational, r: Rounding) -> (Option<f64
 }
 
 /// `v` rounded by `r` to an integer, `None` past `i128`.
-fn round_int(v: &BigRational, r: Rounding) -> Option<i128> {
+pub(crate) fn round_int(v: &BigRational, r: Rounding) -> Option<i128> {
     let floor = v.floor();
     let frac = v - &floor;
     let half = frac.cmp(&BigRational::new(1.into(), 2.into()));
@@ -219,7 +219,7 @@ pub(crate) fn float_into_int<P: FixedScale, P2: FixedScale, T2: Int>(
 }
 
 #[cfg(not(any(kani, fuzzing)))]
-mod strategies {
+pub(crate) mod strategies {
     use super::{float_into_int, into_float};
     use crate::strategy;
     use exact_units::prefix::{Kilo, Micro, Milli, One, Pow10, Rational};
@@ -237,7 +237,7 @@ mod strategies {
 
     /// Any bits; whole numbers and halves near the ends of the integers; decimals; the floats near 2^k for every
     /// exponent of an f64 (normal and subnormal, f32's ends among them); the ends.
-    fn float() -> impl Strategy<Value = f64> {
+    pub(crate) fn float() -> impl Strategy<Value = f64> {
         let fraction = select(&[0.0, 0.25, 0.5, 0.75, 0.999][..]);
         prop_oneof![
             4 => any::<u64>().prop_map(f64::from_bits),
