@@ -214,7 +214,7 @@ impl<U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> Value for Fixed<U, P, T, 
         let mut text = Text::new();
         let written = write!(text, "{self:#}").is_ok();
         let back = read::<U, P, T, B>(text.as_str()).ok();
-        if !written || !back.is_some_and(|b| same_bits(b.value, self.value)) {
+        if !written || !back.is_some_and(|b| same_bits(b.get(), self.get())) {
             return Err(S::Error::custom(format_args!(
                 "{self:?} has no text that reads back as this value: store the plain number"
             )));
