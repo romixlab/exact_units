@@ -158,6 +158,7 @@ pub(crate) fn nearest_entry(
 }
 
 /// `x` (a float) rounded to a whole number by `r`; `NaN` and infinities as they are. Without `std`, so by hand.
+#[cfg(any(test, feature = "levels"))]
 #[inline]
 pub(crate) fn round_f64(x: f64, r: Rounding) -> f64 {
     // from 2⁵² on every f64 is whole

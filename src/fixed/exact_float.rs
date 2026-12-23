@@ -6,7 +6,8 @@
 //! The work is a 128 × 128-bit multiply and one division of 256 bits by the denominator: by `u64` digits where the
 //! denominator is below 2⁶⁴ (every prefix and decimal scale), a bit at a time past it.
 //!
-//! A product of two numbers ([times]) goes the same way: one rounding, of the exact result.
+//! A product, a quotient and a sum of two products ([times], [per], [sum2]) go the same way: one rounding, of the
+//! exact result.
 
 use super::rounding::{Overflow, Rounding, settle, settle_f64};
 use super::storage::{Repr, Storage};
@@ -269,8 +270,132 @@ impl Binary {
     }
 }
 
+/// `±(n + rest) · 2^e` in 256 bits with `0 <= rest < 1`, `more` whether `rest != 0`; `n` then has at least 255 bits.
+#[derive(Copy, Clone)]
+struct Wide {
+    neg: bool,
+    n: (u128, u128),
+    e: i64,
+    more: bool,
+}
+
+impl Wide {
+    const fn new(neg: bool, n: (u128, u128), e: i64) -> Wide {
+        Wide {
+            neg,
+            n,
+            e,
+            more: false,
+        }
+    }
+
+    /// `self + rhs`, both without a rest and of the same `e` (at most 255 bits then) or of at most 240 bits: the larger
+    /// is shifted up to the top, so a bit of the smaller falls below only where it is 2¹⁶ times smaller, and then
+    /// the difference keeps 255 bits.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "bit lengths are at most 256 and exponents within ±2⁴⁰; the sum of two numbers below 2²⁵⁵ fits 256 \
+                  bits, and the difference is of the smaller from the larger"
+    )]
+    fn plus(self, rhs: Wide) -> Wide {
+        let (a, b) = (self, rhs);
+        if a.n == (0, 0) {
+            // 0 + 0 is −0 only of two −0
+            let neg = b.neg && (a.neg || b.n != (0, 0));
+            return Wide { neg, ..b };
+        }
+        if b.n == (0, 0) {
+            return a;
+        }
+        let lead = |x: &Wide| x.e + i64::from(bits(x.n));
+        let (a, b) = if lead(&a) >= lead(&b) { (a, b) } else { (b, a) };
+        let same = a.neg == b.neg;
+        // a bit is left free for the carry of a sum
+        let up = if same { 255 } else { 256 } - bits(a.n);
+        let e = a.e - i64::from(up);
+        let x = shl(a.n, up);
+        // b's lead is at or below a's: up by less than 256 bits, or down
+        let (y, more) = match u32::try_from(b.e - e) {
+            Ok(up) => (shl(b.n, up), false),
+            Err(_) => match u32::try_from(e - b.e) {
+                Ok(down) if down < 256 => shr(b.n, down),
+                _ => ((0, 0), true),
+            },
+        };
+        if same {
+            let (lo, carry) = x.1.overflowing_add(y.1);
+            let n = (x.0 + y.0 + u128::from(carry), lo);
+            return Wide {
+                neg: a.neg,
+                n,
+                e,
+                more,
+            };
+        }
+        if x == y {
+            return Wide::new(false, (0, 0), 0);
+        }
+        let (neg, x, y) = if x > y { (a.neg, x, y) } else { (b.neg, y, x) };
+        // x − (y + rest) is x − y − 1 and a rest
+        let (lo, borrow) = {
+            let (lo, b1) = x.1.overflowing_sub(y.1);
+            let (lo, b2) = lo.overflowing_sub(u128::from(more));
+            (lo, b1 || b2)
+        };
+        let n = (x.0 - y.0 - u128::from(borrow), lo);
+        Wide { neg, n, e, more }
+    }
+}
+
 impl Quotient {
+    /// `x / d` of 256-bit numbers, `d != 0`: a bit at a time, both shifted up to the top.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "bit lengths are at most 256 and exponents within ±2⁴⁰; r < d before each doubling, so the doubled r, \
+                  its carry with it, less d is below d"
+    )]
+    fn of_wide(x: Wide, d: (u128, u128)) -> Quotient {
+        if d.0 == 0 {
+            return Quotient::ratio(x, d.1);
+        }
+        if x.n == (0, 0) {
+            return Quotient::ratio(x, 1);
+        }
+        let (un, ud) = (256 - bits(x.n), 256 - bits(d));
+        let (mut r, d) = (shl(x.n, un), shl(d, ud));
+        let mut e = x.e - i64::from(un) + i64::from(ud) + 1;
+        let (mut m, mut carry) = (0u128, false);
+        // the quotient is in (1/2, 2): its first or second bit is set
+        while m >> 127 == 0 {
+            let one = carry || r >= d;
+            if one {
+                let (lo, borrow) = r.1.overflowing_sub(d.1);
+                r = (r.0.wrapping_sub(d.0).wrapping_sub(u128::from(borrow)), lo);
+            }
+            m = (m << 1) | u128::from(one);
+            e -= 1;
+            carry = r.0 >> 127 != 0;
+            r = shl(r, 1);
+        }
+        Quotient {
+            neg: x.neg,
+            m,
+            e,
+            sticky: carry || r != (0, 0),
+        }
+    }
+
     /// `x · f`.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "the exponents are within ±2200 and a shift of 32 bits: far inside i64"
+    )]
+    fn of(x: Binary, f: Factor) -> Quotient {
+        let n = mul_wide(x.m, f.num);
+        Quotient::ratio(Wide::new(x.neg, n, x.e + i64::from(f.shift)), f.den)
+    }
+
+    /// `x / den`; with a rest in `x`, `den` below 2¹²⁷.
     #[expect(
         clippy::arithmetic_side_effects,
         reason = "bit lengths are at most 256, so s is within ±256 and the exponents stay far inside i64"
@@ -284,9 +409,9 @@ impl Quotient {
         clippy::as_conversions,
         reason = "between small integers: bit lengths and shifts of at most 256"
     )]
-    fn of(x: Binary, f: Factor) -> Quotient {
-        let n = mul_wide(x.m, f.num);
-        if n == (0, 0) || f.den == 0 {
+    fn ratio(x: Wide, den: u128) -> Quotient {
+        let n = x.n;
+        if n == (0, 0) || den == 0 {
             return Quotient {
                 neg: x.neg,
                 m: 0,
@@ -294,7 +419,7 @@ impl Quotient {
                 sticky: false,
             };
         }
-        let bd = 128 - f.den.leading_zeros();
+        let bd = 128 - den.leading_zeros();
         // n · 2^s / den is in [2^127, 2^129): bits(n) + s = 128 + bits(den) <= 256
         let s = 128 + i64::from(bd) - i64::from(bits(n));
         let (n, out) = if s >= 0 {
@@ -302,8 +427,8 @@ impl Quotient {
         } else {
             shr(n, (-s) as u32)
         };
-        let ((qh, ql), rem) = div(n, f.den);
-        let (mut m, mut e, mut sticky) = (ql, x.e + i64::from(f.shift) - s, out || rem);
+        let ((qh, ql), rem) = div(n, den);
+        let (mut m, mut e, mut sticky) = (ql, x.e - s, x.more || out || rem);
         if qh != 0 {
             sticky |= m & 1 != 0;
             m = (m >> 1) | (1 << 127);
@@ -465,17 +590,72 @@ pub(crate) fn times<T2: Storage>(
     a: Repr,
     b: Repr,
     f: Factor,
-    r: Option<Rounding>,
+    r: Rounding,
     o: Overflow,
 ) -> Option<T2> {
     if let (Some(a), Some(b)) = (Binary::of(a), Binary::of(b)) {
-        return Quotient::of(a.times(b), f).settle(r, o);
+        return Quotient::of(a.times(b), f).settle(Some(r), o);
     }
+    // a float product, NaN or ±∞ by IEEE 754
+    not_finite(Repr::Float(near(a) * near(b)), Some(r), o)
+}
+
+/// `a / b · f` in `T2` as [times], `None` for `b = 0`.
+pub(crate) fn per<T2: Storage>(
+    a: Repr,
+    b: Repr,
+    f: Factor,
+    r: Rounding,
+    o: Overflow,
+) -> Option<T2> {
     #[expect(
         clippy::arithmetic_side_effects,
-        reason = "a float product, NaN or ±∞ by IEEE 754"
+        reason = "the exponents are within ±1100, a shift of 32 bits"
     )]
-    not_finite(Repr::Float(near(a) * near(b)), r, o)
+    match (Binary::of(a), Binary::of(b)) {
+        (_, Some(b)) if b.m == 0 => None,
+        (Some(a), Some(b)) => {
+            // without its trailing zeros a divisor mostly leaves the product with den in 128 bits
+            let zeros = b.m.trailing_zeros();
+            let e = a.e - b.e - i64::from(zeros) + i64::from(f.shift);
+            let x = Wide::new(a.neg != b.neg, mul_wide(a.m, f.num), e);
+            Quotient::of_wide(x, mul_wide(b.m >> zeros, f.den)).settle(Some(r), o)
+        }
+        _ => not_finite(Repr::Float(near(a) / near(b)), Some(r), o),
+    }
+}
+
+/// `(a · b ± c · d) · f` in `T2` as [times], `-` where `neg`; `f`'s parts are below 2¹²⁷.
+pub(crate) fn sum2<T2: Storage>(
+    (a, b): (Repr, Repr),
+    (c, d): (Repr, Repr),
+    neg: bool,
+    f: Factor,
+    r: Rounding,
+    o: Overflow,
+) -> Option<T2> {
+    let product = |a, b| Some(Binary::of(a)?.times(Binary::of(b)?));
+    let (p, q) = (product(a, b), product(c, d));
+    if let (Some(p), Some(q)) = (p, q) {
+        let wide = |x: Binary, flip: bool| {
+            Wide::new(
+                x.neg != flip,
+                mul_wide(x.m, f.num),
+                x.e.saturating_add(i64::from(f.shift)),
+            )
+        };
+        let sum = wide(p, false).plus(wide(q, neg));
+        return Quotient::ratio(sum, f.den).settle(Some(r), o);
+    }
+    // NaN or ±∞ by IEEE 754: a finite product adds nothing to either, however large
+    let y = {
+        let part = |x: Option<Binary>, a, b| {
+            if x.is_some() { 0.0 } else { near(a) * near(b) }
+        };
+        let (p, q) = (part(p, a, b), part(q, c, d));
+        if neg { p - q } else { p + q }
+    };
+    not_finite(Repr::Float(y), Some(r), o)
 }
 
 /// The nearest `f64`: for its sign and whether it is 0, beside a NaN or ±∞.

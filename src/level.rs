@@ -525,11 +525,11 @@ impl<L: Unit, X: Unit, P: crate::FixedScale, T: crate::Storage, B: crate::Bounds
         r: crate::Rounding,
     ) -> Option<Fixed<L, P2, T2>> {
         let f = const { crate::fixed::Factor::of(P::SCALE.mul(PX::SCALE).div(P2::SCALE)) };
-        crate::fixed::times(
+        crate::fixed::times_exact(
             self.get().to_repr(),
             length.get().to_repr(),
             f,
-            Some(r),
+            r,
             crate::Overflow::Checked,
         )
         .and_then(Fixed::from_number)

@@ -32,7 +32,7 @@ pub(crate) use product::{Requant, check as check_product};
 mod exact_float;
 pub(crate) use exact_float::Factor;
 #[cfg(feature = "levels")]
-pub(crate) use exact_float::times;
+pub(crate) use exact_float::times as times_exact;
 mod rounding;
 pub(crate) mod runtime;
 pub(crate) use rounding::{div_i128 as round_div_i128, nearest_entry, settle as settle_i128};

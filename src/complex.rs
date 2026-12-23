@@ -537,7 +537,8 @@ impl<U: Unit, P: FixedScale, T: ComplexStorage, B: Unlimited<T>> Complex<U, P, T
     /// # }
     /// ```
     ///
-    /// The limits of [Fixed::times_into] apply, with twice the product to fit the widened multiply.
+    /// The limits of [Fixed::times_into] apply, with twice the product to fit the widened multiply. Floats too: each
+    /// part is the exact `ac − bd` or `ad + bc`, rounded once.
     #[inline(always)]
     pub fn times_into<
         U2: Unit,

@@ -151,6 +151,7 @@
 //! let _: Option<Fixed<_, One, i32>> = a.times_into(Fixed::<Ratio, One, i32>::new(2), Rounding::Floor);
 //! ```
 
+use super::exact_float::{self, Factor};
 use super::rounding::{self, Overflow, Rounding};
 use super::{
     Bounds, Fixed, FixedScale, MaybeNan, Range, Repr, Saturating, Storage, Unbounded, Wrapping,
@@ -407,7 +408,23 @@ impl<U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> Fixed<U, P, T, B> {
     /// The factor `P · P2 / P3` is worked out at compile time. Between integer storages it must be a fraction of
     /// integers, and `|T|² · num` must fit 128 bits (else this doesn't compile); where it also fits 64 bits and
     /// `T3` has up to 32, the work is a 64-bit multiply and one division by a constant (none for a factor of 1).
-    /// With a float on either side it is scaled in `f64`.
+    ///
+    /// With a float on either side it is the same: the exact product of the numbers, a float's own bits, rounded once
+    /// by `r` into a float or an integer `T3`, `None` past a float's largest finite value. A factor with a power of π, ln
+    /// 2 or ln 10 or a half exponent is multiplied as its 64-bit fixed point, as [to_rounded](Self::to_rounded) does.
+    ///
+    /// ```
+    /// # #[cfg(feature = "electrical")] {
+    /// use exact_units::{Fixed, Rounding, prefix::One, units::{Ampere, Volt}};
+    ///
+    /// // 0.1f32 · 0.1f32 lies between two f32, and the rounding picks which
+    /// let v = Fixed::<Volt, One, f32>::bounded(0.1);
+    /// let i = Fixed::<Ampere, One, f32>::bounded(0.1);
+    /// let p = |r| v.times_into::<_, _, _, One, f32>(i, r).map(Fixed::get);
+    /// assert_eq!(p(Rounding::Floor), Some(0.01));
+    /// assert_eq!(p(Rounding::Ceil), Some(0.010000001));
+    /// # }
+    /// ```
     #[inline(always)]
     pub fn times_into<U2: Unit, P2: FixedScale, B2: Bounds<T>, P3: FixedScale, T3: Storage>(
         self,
@@ -500,12 +517,9 @@ pub(crate) struct Requant {
     den128: i128,
     /// Integers whose largest product fits `i64`: the work is in 64 bits.
     narrow: bool,
-    /// A float storage on either side: in `f64`, by `num_f / den_f` where both are exact, else by `factor`.
+    /// A float storage on either side: worked exactly by [exact_float] with `factor`, never by a float multiply.
     float: bool,
-    exact_f: bool,
-    num_f: f64,
-    den_f: f64,
-    factor: f64,
+    factor: Factor,
 }
 
 /// `a · b`, `u128::MAX` where it doesn't fit.
@@ -537,8 +551,12 @@ impl Requant {
         terms: u128,
     ) -> Self {
         let float = T::IS_FLOAT || T3::IS_FLOAT;
-        let ratio = m.to_ratio();
-        let (num, den) = match ratio {
+        let factor = Factor::of(m);
+        assert!(
+            !float || terms == 1 || (factor.num >> 127 == 0 && factor.den >> 127 == 0),
+            "the factor of this product doesn't fit 127 bits"
+        );
+        let (num, den) = match m.to_ratio() {
             Some(r) => r,
             None if float => (1, 1),
             None => panic!(
@@ -583,18 +601,7 @@ impl Requant {
             den128,
             narrow,
             float,
-            exact_f: ratio.is_some() && num <= 1 << 53 && den <= 1 << 53,
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "used only where exact_f, both at most 2⁵³ and floats exactly"
-            )]
-            num_f: num as f64,
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "used only where exact_f, both at most 2⁵³ and floats exactly"
-            )]
-            den_f: den as f64,
-            factor: m.to_f64(),
+            factor,
         }
     }
 
@@ -605,7 +612,7 @@ impl Requant {
     )]
     fn times<T: Storage, T3: Storage>(self, a: T, b: T, r: Rounding, o: Overflow) -> Option<T3> {
         if self.float {
-            return self.finish_f64(to_f64(a) * to_f64(b), r, o);
+            return exact_float::times(a.to_repr(), b.to_repr(), self.factor, r, o);
         }
         if self.narrow {
             // |a · b · num| fits i64, checked at compile time
@@ -646,9 +653,14 @@ impl Requant {
         o: Overflow,
     ) -> Option<T3> {
         if self.float {
-            let cd = to_f64(c) * to_f64(d);
-            let x = to_f64(a) * to_f64(b) + if neg { -cd } else { cd };
-            return self.finish_f64(x, r, o);
+            return exact_float::sum2(
+                (a.to_repr(), b.to_repr()),
+                (c.to_repr(), d.to_repr()),
+                neg,
+                self.factor,
+                r,
+                o,
+            );
         }
         if self.narrow {
             // |a · b ± c · d| · num fits i64, checked at compile time
@@ -691,11 +703,7 @@ impl Requant {
         o: Overflow,
     ) -> Option<T3> {
         if self.float {
-            let d = to_f64(b);
-            if d == 0.0 {
-                return None;
-            }
-            return self.finish_f64(to_f64(a) / d, r, o);
+            return exact_float::per(a.to_repr(), b.to_repr(), self.factor, r, o);
         }
         if self.narrow {
             let (mut n, mut d) = (a.to_i64() * self.num64, b.to_i64() * self.den64);
@@ -719,21 +727,6 @@ impl Requant {
         }
         rounding::settle(rounding::div_i128(n, d, r), o)
     }
-
-    /// `x` scaled by the factor, into `T3`.
-    #[inline(always)]
-    fn finish_f64<T3: Storage>(self, x: f64, r: Rounding, o: Overflow) -> Option<T3> {
-        let y = if self.exact_f {
-            x * self.num_f / self.den_f
-        } else {
-            x * self.factor
-        };
-        if T3::IS_FLOAT {
-            T3::from_float(y)
-        } else {
-            rounding::settle_f64(rounding::round_f64(y, r), o)
-        }
-    }
 }
 
 /// A result computed in 64 bits into `T3` by `o`: in 64 bits for a `T3` of up to 32, else through `i128`.
@@ -743,19 +736,6 @@ fn settle_narrow<T3: Storage>(y: i64, o: Overflow) -> Option<T3> {
         rounding::settle_i64(y, o)
     } else {
         rounding::settle(i128::from(y), o)
-    }
-}
-
-#[inline(always)]
-fn to_f64<T: Storage>(x: T) -> f64 {
-    match x.to_repr() {
-        #[expect(
-            clippy::as_conversions,
-            clippy::cast_precision_loss,
-            reason = "the nearest f64 is the float path's semantics"
-        )]
-        Repr::Int(i) => i as f64,
-        Repr::Float(f) => f,
     }
 }
 
