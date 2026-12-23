@@ -75,6 +75,13 @@ fn magnitude_f64<T: NormStorage>(re: T, im: T) -> f64 {
     crate::num::sqrt_f64(to_f64(T::norm_sqr(re, im)))
 }
 
+/// `√n` where it is a whole number, for a norm of an integer storage: at most 2⁶³, so the root is taken in 64 bits.
+fn whole_root(n: i128) -> Option<i128> {
+    let n = u64::try_from(n).ok()?;
+    let root = n.isqrt();
+    (root.checked_mul(root)? == n).then_some(i128::from(root))
+}
+
 impl<P: FixedScale, T: ComplexStorage, B: Unlimited<T> + Policy<T>> Complex<Volt, P, T, B> {
     /// `S = V · I*`, the complex power of an RMS voltage and current phasor (ISO 80000-6), as
     /// `Complex<VoltAmpere, ..>`: [active](Complex::active), [reactive](Complex::reactive) and
@@ -110,11 +117,24 @@ impl<P, T: ComplexStorage, B: Unlimited<T>> Complex<VoltAmpere, P, T, B> {
 }
 
 impl<P, T: NormStorage, B: Unlimited<T>> Complex<VoltAmpere, P, T, B> {
-    /// The apparent power, `|S|`, in VA (ISO 80000-6's `S`): the square root of the exact `norm_sqr`, kept only
-    /// where `T` holds it exactly (always, for a float `T`; a Pythagorean triple, for an integer one). `None`
-    /// otherwise, or where it doesn't fit `T`.
+    /// The apparent power, `|S|`, in VA (ISO 80000-6's `S`). An integer `T` gives the root only where it is whole (a
+    /// Pythagorean triple), decided on the exact `norm_sqr` in integers, and `None` otherwise or where it doesn't fit
+    /// `T`. A float `T` gives the root rounded, as every float operation is.
+    ///
+    /// ```
+    /// # #[cfg(feature = "electrical")] {
+    /// use exact_units::{Complex, prefix::One, units::VoltAmpere};
+    /// let s = |re, im| Complex::<VoltAmpere, One, i32>::new(re, im).apparent().map(|s| s.get());
+    /// assert_eq!(s(3 << 28, 4 << 28), Some(5 << 28));
+    /// assert_eq!(s(1 << 30, 1), None); // √(2⁶⁰ + 1) is no whole number, though its nearest f64 is 2³⁰
+    /// # }
+    /// ```
     pub fn apparent(self) -> Option<Fixed<VoltAmpere, P, T, B>> {
-        Fixed::from_number(T::from_float(magnitude_f64(self.re, self.im))?)
+        let root = match T::norm_sqr(self.re, self.im).to_repr() {
+            Repr::Int(n) => T::from_int(whole_root(n)?)?,
+            Repr::Float(n) => T::from_float(crate::num::sqrt_f64(n))?,
+        };
+        Fixed::from_number(root)
     }
 
     /// The power factor, `cos φ = P / |S|` (ISO 80000-6's `λ`), a plain [Ratio]: 1 for a resistive load, 0 for a
@@ -230,6 +250,17 @@ mod tests {
     fn apparent_overflows_where_the_root_does_not_fit() {
         let s = Complex::<VoltAmpere, One, i8>::new(i8::MAX, i8::MAX);
         assert_eq!(s.apparent(), None);
+    }
+
+    #[test]
+    fn apparent_refuses_a_root_only_f64_finds_whole() {
+        // 2⁶⁰ + 1 rounds to 2⁶⁰ in f64, whose root is whole
+        let s = |re, im| Complex::<VoltAmpere, One, i32>::new(re, im).apparent();
+        assert_eq!(s(1 << 30, 1), None);
+        assert_eq!(s(i32::MIN, 1), None);
+        assert_eq!(s(i32::MIN, 0), None); // 2³¹ is whole, but no i32
+        assert_eq!(s(-i32::MAX, 0).map(Fixed::get), Some(i32::MAX));
+        assert_eq!(s(3 << 28, -4 << 28).map(Fixed::get), Some(5 << 28));
     }
 
     #[test]

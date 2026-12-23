@@ -13,6 +13,7 @@
 ### 🐛 Fixes
 
 - `Format` and `Field` write an `f32` by its own shortest digits: `0.1`, not `0.10000000149011612` (IO-20).
+- `Complex::apparent` of an `i32` refuses a root that only looks whole in `f64`: 2³⁰ + 1j is `None` (CPX-4).
 
 ## [0.1.2] - 2026-12-15
 

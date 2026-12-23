@@ -5,6 +5,8 @@
 //!   `Bam16` and between, `arg` of every `i8` pair and of a point at every `Bam16` direction on circles of `i16`.
 //! - Integer roots: `abs` of a complex `i8` (its `norm_sqr` a `u16`) is the root rounded by each mode, for every pair;
 //!   `isqrt_u32` for every `u32` under Kani.
+//! - `Complex::apparent` of integers is the root of `re² + im²` where that is whole and fits, else refused: every `i8`
+//!   pair, and `i32` pairs whose norm lies beside a square past the 53 bits of an `f64`.
 //! - `Mac` headroom: a part of one product of `i16`s lies in −2³¹ + 2¹⁵ ..= 2³¹ (Kani, every input), and `HEADROOM` of
 //!   them fit the `i64`; the same algebra for `i32` into `i128`.
 //! - `Mac::mean_at_least` is `Σ re ≥ threshold · n` read as a quotient, and `norm_sqr_at` the nearest |z|² to the level.
@@ -16,7 +18,11 @@
 
 #[cfg(not(kani))]
 use core::f64::consts::TAU;
+#[cfg(feature = "electrical")]
+use exact_units::prefix::One;
 use exact_units::prefix::{Pow2, Product};
+#[cfg(feature = "electrical")]
+use exact_units::units::VoltAmpere;
 use exact_units::units::{Ratio, Times};
 use exact_units::{Complex, Fixed, IqStorage, Mac, Rounding};
 
@@ -125,6 +131,46 @@ pub(crate) fn abs_8(x: i8, y: i8, r: Rounding) {
     let sq = i32::from(x) * i32::from(x) + i32::from(y) * i32::from(y);
     let sq = u32::try_from(sq).unwrap_or(0);
     check_root(sq, n, r);
+}
+
+/// `got`, the apparent power of `re + j·im` in a storage that ends at `max`, is the whole root of `re² + im²`, or
+/// `None` where there is none up to `max`.
+#[cfg(feature = "electrical")]
+fn check_apparent(re: i64, im: i64, got: Option<i64>, max: i64) {
+    let sq = |x: i64| i128::from(x) * i128::from(x);
+    let n = sq(re) + sq(im);
+    if let Some(root) = got {
+        assert!((0..=max).contains(&root), "|{re} + {im}j| = {root}");
+        assert_eq!(sq(root), n, "|{re} + {im}j| = {root}");
+        return;
+    }
+    // the largest number up to max whose square is at most n, by bisection
+    let (mut lo, mut hi) = (0, max + 1);
+    while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        if sq(mid) <= n {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    assert_ne!(sq(lo), n, "|{re} + {im}j| is {lo}, refused");
+}
+
+/// `apparent` of an `i32` pair is the whole root of its norm, or refused.
+#[cfg(feature = "electrical")]
+pub(crate) fn apparent_32(re: i32, im: i32) {
+    let s = Complex::<VoltAmpere, One, i32>::new(re, im);
+    let got = s.apparent().map(|s| s.get().into());
+    check_apparent(re.into(), im.into(), got, i32::MAX.into());
+}
+
+/// `apparent` of an `i8` pair is the whole root of its norm, or refused.
+#[cfg(feature = "electrical")]
+pub(crate) fn apparent_8(re: i8, im: i8) {
+    let s = Complex::<VoltAmpere, One, i8>::new(re, im);
+    let got = s.apparent().map(|s| s.get().into());
+    check_apparent(re.into(), im.into(), got, i8::MAX.into());
 }
 
 /// `n` is √`x` rounded by `r`, from the definition: n² against x, and (n ± ½)² = n² ± n + ¼ for the nearest.
@@ -346,6 +392,16 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "electrical")]
+    #[test]
+    fn apparent_every_i8_pair() {
+        for re in i8::MIN..=i8::MAX {
+            for im in i8::MIN..=i8::MAX {
+                super::apparent_8(re, im);
+            }
+        }
+    }
+
     /// Every u16 as the norm, every mode.
     #[test]
     fn isqrt_every_u16() {
@@ -411,6 +467,32 @@ mod tests {
             1 => 0..0x0010_0000_0000_0000u64,
             1 => (0u32..(1 << 26)).prop_map(|n| f64::from(n).powi(2).to_bits()),
         ]
+    }
+
+    /// Pairs whose norm is a square or beside one, mostly past 2⁵³: a large part next to a small one, and
+    /// Pythagorean triples `k·(m² − n², 2mn)`, whole or with one part a step off.
+    #[cfg(feature = "electrical")]
+    fn near_whole_root() -> impl Strategy<Value = (i32, i32)> {
+        let beside = (1i32 << 26..=i32::MAX, -64i32..=64);
+        let triple =
+            (1i32..=16_000, 1i32..=16_000, 1i32..=4, -1i32..=1).prop_map(|(m, n, k, off)| {
+                let (m, n) = (m.max(n), m.min(n));
+                (k * (m * m - n * n) + off, k * (2 * m * n))
+            });
+        prop_oneof![
+            2 => beside,
+            2 => triple,
+            1 => (strategy::i32(), strategy::i32()),
+        ]
+    }
+
+    #[cfg(feature = "electrical")]
+    proptest! {
+        #[test]
+        fn apparent_32((re, im) in near_whole_root()) {
+            super::apparent_32(re, im);
+            super::apparent_32(im, re);
+        }
     }
 
     proptest! {
