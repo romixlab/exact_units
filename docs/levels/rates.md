@@ -62,7 +62,7 @@ agreeing to the last digit — see [Decibels](decibels.md#neper).
 ## Damping per time
 
 [Damping](damping.md) carries the ISO 80000-3 table in full: $\delta$, $\Lambda$, $\zeta$, $Q$ and the time constant, with dB/[[s]] ramps
-and every refusal. Here is the short chain that gets used the most, $\delta$ and $\omega_0$ to $\zeta$ and $Q$, for a loop that rings at
+and every refusal. The chain used the most is short: $\delta$ and $\omega_0$ to $\zeta$ and $Q$, for a loop that rings at
 1000 [[rad/s]] and settles by 50 Np/[[s]]:
 
 ```rust
@@ -134,7 +134,7 @@ let _: Option<Fixed<Per<Loss<Decibel>, Meter>, One, i32>> = product.convert();
 ## Beer-Lambert: absorbance, optical depth and $\mu = 2\alpha$
 
 [Decibels](decibels.md#absorbance-and-optical-depth) has the full cuvette example, $\varepsilon \cdot l \cdot c$ to
-an `Absorbance` and on to a transmittance. The one identity worth isolating here is the factor of 2 between the
+an `Absorbance` and on to a transmittance. One identity is easy to miss: the factor of 2 between the
 natural attenuation coefficient of a beam's power, $\mu$, and the $\alpha$ of a loss per length in nepers: $\mu$
 is defined without the level's own $\tfrac12$, so the conversion doubles it, exactly, every time:
 
