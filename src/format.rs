@@ -879,7 +879,7 @@ impl fmt::Display for Abs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let shift = self.shift;
         match (self.x, self.digits) {
-            (Value::Float(v), Digits::All) => float_digits(f, v, shift, Digits::All),
+            (Value::Float(v), Digits::All) => Decimal::float(v, shift, Digits::All)?.write(f, None),
             (Value::Exact(v), Digits::All) => {
                 let v = v.abs();
                 if let Some(e) = Expansion::of(v, shift) {
@@ -889,16 +889,7 @@ impl fmt::Display for Abs {
                 let in_prefix = v.checked_mul(Fraction::pow10(shift)).ok_or(fmt::Error)?;
                 write_fraction(in_prefix, f)
             }
-            (Value::Exact(v), d) => match exact_digits(v, shift, d) {
-                Some((q, d)) => integer_digits(f, q, d),
-                None => float_digits(f, v.to_f64(), shift, d),
-            },
-            (Value::Float(v), d) => {
-                match Fraction::from_f64(v).and_then(|v| exact_digits(v, shift, d)) {
-                    Some((q, d)) => integer_digits(f, q, d),
-                    None => float_digits(f, v, shift, d),
-                }
-            }
+            (x, d) => Decimal::rounded(x, shift, d)?.write(f, None),
         }
     }
 }
@@ -923,83 +914,144 @@ fn exact_digits(v: Fraction, shift: i32, digits: Digits) -> Option<(u128, i32)> 
 
 /// `q · 10^-d` in decimal: `d` decimals where `d` is above zero, the zeros `-d` asks for after `q` where it is below.
 pub(crate) fn integer_digits(f: &mut fmt::Formatter<'_>, q: u128, d: i32) -> fmt::Result {
-    let s = Sci::int(q)?;
-    let len = i32::try_from(s.digits().len()).map_err(|_| fmt::Error)?;
-    let exp = len.saturating_sub(1).saturating_sub(d);
-    positional(f, s.digits(), exp, d.max(0))
+    Decimal::integer(q, d)?.write(f, None)
 }
 
-/// `|v| · 10^shift` from the float's own decimal digits: its shortest ones for [Digits::All], else rounded by Rust's
-/// float formatting, which is exact on the float. Other digits are for a float no [Fraction] holds (below 2⁻¹⁰⁷, or
-/// from 2¹⁸³ up), and digits past [SCI_DIGITS] are written as zeros.
-fn float_digits(f: &mut fmt::Formatter<'_>, v: f64, shift: i32, digits: Digits) -> fmt::Result {
-    let v = v.abs();
-    let (precision, decimals) = match digits {
-        Digits::All => (None, None),
-        Digits::Significant(s) => (Some(usize::from(s.get()).saturating_sub(1)), None),
-        Digits::Decimals(d) => {
-            let d = i32::from(d);
-            if v == 0.0 {
-                return positional(f, &[], 0, d);
-            }
-            let shortest = Sci::of(v, None).ok_or(fmt::Error)?;
-            // the significant digits down to 10^-d in the prefix
-            let n = shortest.exp().saturating_add(shift).saturating_add(d);
-            if n < 0 {
-                // below one step: one step where the value is above half of it
-                let first = shortest.digits().first().copied();
-                let past_half = first.is_some_and(|c| c > b'5' || (c == b'5' && shortest.len > 1));
-                return integer_digits(f, u128::from(n == -1 && past_half), d);
-            }
-            (Some(usize::try_from(n).map_err(|_| fmt::Error)?), Some(d))
+/// A number's digits, worked out and not yet written: zeros stand before and after where the digits don't reach. No
+/// digits is zero.
+#[derive(Copy, Clone, Debug)]
+struct Decimal {
+    digits: Sci,
+    /// The power of ten of the first digit.
+    exp: i32,
+    /// How many digits are written after the point.
+    decimals: i32,
+}
+
+impl Decimal {
+    /// `|x · 10^shift|` rounded as `digits` says, on the exact value where a [Fraction] holds it.
+    fn rounded(x: Value, shift: i32, digits: Digits) -> Result<Self, fmt::Error> {
+        let (exact, float) = match x {
+            Value::Exact(v) => (Some(v), v.to_f64()),
+            Value::Float(v) => (Fraction::from_f64(v), v),
+        };
+        match exact.and_then(|v| exact_digits(v, shift, digits)) {
+            Some((q, d)) => Self::integer(q, d),
+            None => Self::float(float, shift, digits),
         }
-    };
-    if v == 0.0 {
-        let shown = precision.and_then(|p| i32::try_from(p).ok()).unwrap_or(0);
-        return positional(f, &[], 0, shown);
     }
-    let s = Sci::of(v, precision).ok_or(fmt::Error)?;
-    let exp = s.exp().saturating_add(shift);
-    let len = i32::try_from(s.digits().len()).map_err(|_| fmt::Error)?;
-    let shown = match (decimals, precision) {
-        (Some(d), _) => d,
-        (None, Some(p)) => i32::try_from(p)
-            .map_err(|_| fmt::Error)?
-            .saturating_sub(exp)
-            .max(0),
-        (None, None) => len.saturating_sub(1).saturating_sub(exp).max(0),
-    };
-    positional(f, s.digits(), exp, shown)
-}
 
-/// Decimal digits `digits` (ASCII), the first at `10^exp`, written with `decimals` digits after the point: zeros
-/// before and after where the digits don't reach. No digits is zero.
-fn positional(f: &mut fmt::Formatter<'_>, digits: &[u8], exp: i32, decimals: i32) -> fmt::Result {
-    let at = |p: i32| -> char {
-        let i = exp.checked_sub(p).and_then(|i| usize::try_from(i).ok());
-        i.and_then(|i| digits.get(i))
-            .map_or('0', |&b| char::from(b))
-    };
-    if exp < 0 || digits.is_empty() {
-        f.write_char('0')?;
-    } else {
-        for p in (0..=exp).rev() {
+    /// `q · 10^-d`, as [integer_digits] writes it.
+    fn integer(q: u128, d: i32) -> Result<Self, fmt::Error> {
+        let digits = Sci::int(q)?;
+        let len = i32::try_from(digits.digits().len()).map_err(|_| fmt::Error)?;
+        Ok(Decimal {
+            digits,
+            exp: len.saturating_sub(1).saturating_sub(d),
+            decimals: d.max(0),
+        })
+    }
+
+    /// Zero with `decimals` digits after the point.
+    fn zero(decimals: i32) -> Self {
+        Decimal {
+            digits: Sci::new(),
+            exp: 0,
+            decimals,
+        }
+    }
+
+    /// `|v| · 10^shift` from the float's own decimal digits: its shortest ones for [Digits::All], else rounded by
+    /// Rust's float formatting, which is exact on the float. Other digits are for a float no [Fraction] holds (below
+    /// 2⁻¹⁰⁷, or from 2¹⁸³ up), and digits past [SCI_DIGITS] are written as zeros.
+    fn float(v: f64, shift: i32, digits: Digits) -> Result<Self, fmt::Error> {
+        let v = v.abs();
+        let (precision, decimals) = match digits {
+            Digits::All => (None, None),
+            Digits::Significant(s) => (Some(usize::from(s.get()).saturating_sub(1)), None),
+            Digits::Decimals(d) => {
+                let d = i32::from(d);
+                if v == 0.0 {
+                    return Ok(Self::zero(d));
+                }
+                let shortest = Sci::of(v, None).ok_or(fmt::Error)?;
+                // the significant digits down to 10^-d in the prefix
+                let n = shortest.exp().saturating_add(shift).saturating_add(d);
+                if n < 0 {
+                    // below one step: one step where the value is above half of it
+                    let first = shortest.digits().first().copied();
+                    let past_half =
+                        first.is_some_and(|c| c > b'5' || (c == b'5' && shortest.len > 1));
+                    return Self::integer(u128::from(n == -1 && past_half), d);
+                }
+                (Some(usize::try_from(n).map_err(|_| fmt::Error)?), Some(d))
+            }
+        };
+        if v == 0.0 {
+            let shown = precision.and_then(|p| i32::try_from(p).ok()).unwrap_or(0);
+            return Ok(Self::zero(shown));
+        }
+        let s = Sci::of(v, precision).ok_or(fmt::Error)?;
+        let exp = s.exp().saturating_add(shift);
+        let len = i32::try_from(s.digits().len()).map_err(|_| fmt::Error)?;
+        let decimals = match (decimals, precision) {
+            (Some(d), _) => d,
+            (None, Some(p)) => i32::try_from(p)
+                .map_err(|_| fmt::Error)?
+                .saturating_sub(exp)
+                .max(0),
+            (None, None) => len.saturating_sub(1).saturating_sub(exp).max(0),
+        };
+        Ok(Decimal {
+            digits: s,
+            exp,
+            decimals,
+        })
+    }
+
+    /// How many digits are written before the point, one at least.
+    fn ints(&self) -> i32 {
+        if self.digits.digits().is_empty() {
+            1
+        } else {
+            self.exp.max(0).saturating_add(1)
+        }
+    }
+
+    /// The digits, with `group` between the thousands before the point.
+    fn write(&self, f: &mut fmt::Formatter<'_>, group: Option<char>) -> fmt::Result {
+        let at = |p: i32| -> char {
+            let i = self
+                .exp
+                .checked_sub(p)
+                .and_then(|i| usize::try_from(i).ok());
+            i.and_then(|i| self.digits.digits().get(i))
+                .map_or('0', |&b| char::from(b))
+        };
+        for p in (0..self.ints()).rev() {
             f.write_char(at(p))?;
+            if let Some(group) = group
+                && p > 0
+                && p.checked_rem(3) == Some(0)
+            {
+                f.write_char(group)?;
+            }
         }
-    }
-    if decimals > 0 {
-        f.write_char('.')?;
-        for p in 1..=decimals {
-            f.write_char(at(p.saturating_neg()))?;
+        if self.decimals > 0 {
+            f.write_char('.')?;
+            for p in 1..=self.decimals {
+                f.write_char(at(p.saturating_neg()))?;
+            }
         }
+        Ok(())
     }
-    Ok(())
 }
 
 /// The digits [Sci] keeps; a float's digits past them are written as zeros.
 const SCI_DIGITS: usize = 48;
 
 /// The digits and the power of ten of a number as `{:e}` writes it, read as it is written, without the text.
+#[derive(Copy, Clone, Debug)]
 struct Sci {
     digits: [u8; SCI_DIGITS],
     len: usize,
