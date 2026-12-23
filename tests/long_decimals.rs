@@ -101,6 +101,10 @@ const ALLOWED: &[(&str, &str)] = &[
         "a Q15 of 0.8 as `{:#}` writes it: the stored value, exactly",
     ),
     (
+        "0.3333333333333333",
+        "a third of a volt as `{:#}` writes it, marked `≈`: the text itself is the subject",
+    ),
+    (
         "519.999755859375",
         "an STM32H7 PLL output, a finite decimal of a fraction: Exact's Display, exactly",
     ),

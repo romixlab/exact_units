@@ -14,6 +14,9 @@ use super::storage::{Repr, Storage};
 use crate::Magnitude;
 use core::cmp::Ordering;
 
+mod line;
+pub(crate) use line::{Line, Turn};
+
 /// The factor `num / den · 2^shift`: a fraction of integers (`shift` 0), or a factor that isn't one as its 64-bit
 /// fixed point (`num` below 2⁶⁴, `den` 1).
 #[derive(Copy, Clone, Debug)]
@@ -582,6 +585,11 @@ pub(crate) fn convert<T2: Storage>(
         Some(q) => q.settle(r, o),
         None => not_finite(x, r, o),
     }
+}
+
+/// `x · f` in `T2` where it is a value of it.
+pub(crate) fn convert_exact<T2: Storage>(x: Repr, f: Factor) -> Option<T2> {
+    convert(x, f, None, Overflow::Checked)
 }
 
 /// `a · b · f` in `T2`, as [convert] gives `x · f`: the exact product, rounded once. With a NaN or ±∞ the product is

@@ -60,6 +60,8 @@ mod one_of;
 #[cfg(not(kani))]
 mod panics;
 mod point;
+#[cfg(not(any(kani, fuzzing)))]
+mod point_float;
 mod prefix;
 #[cfg(all(feature = "q", not(kani)))]
 mod q_exact;

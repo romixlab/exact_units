@@ -169,15 +169,18 @@ impl Decimal {
 
 /// Text written into a buffer on the stack: the shortest form of a float, a value as `{:#}` writes it. Writing past
 /// its end is an error.
-pub(crate) struct Buf {
-    bytes: [u8; 128],
+pub(crate) struct BufOf<const N: usize> {
+    bytes: [u8; N],
     len: usize,
 }
 
-impl Buf {
-    pub(crate) fn new() -> Buf {
-        Buf {
-            bytes: [0; 128],
+/// Room for a number and its unit in every form but a float's far from 1.
+pub(crate) type Buf = BufOf<128>;
+
+impl<const N: usize> BufOf<N> {
+    pub(crate) fn new() -> Self {
+        BufOf {
+            bytes: [0; N],
             len: 0,
         }
     }
@@ -189,7 +192,7 @@ impl Buf {
     }
 }
 
-impl fmt::Write for Buf {
+impl<const N: usize> fmt::Write for BufOf<N> {
     fn write_str(&mut self, s: &str) -> fmt::Result {
         let end = self.len.checked_add(s.len()).ok_or(fmt::Error)?;
         let dst = self.bytes.get_mut(self.len..end).ok_or(fmt::Error)?;

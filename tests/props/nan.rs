@@ -331,7 +331,6 @@ where
         #[serde(with = "exact_units::serde::with_unit")] Fixed<Volt, P, T, B>,
     );
 
-    let same = |a: T, b: T| a == b || (a.is_nan() && b.is_nan());
     if let Ok(v) = serde_json::from_str::<Fixed<Volt, P, T, B>>(s) {
         holds::<T, B>(v.get(), "JSON");
     }
@@ -342,19 +341,12 @@ where
     holds::<T, B>(v.get(), "text");
     let written = serde_json::to_value(Text(v)).expect("writes");
     let back = serde_json::from_value::<Text<P, T, B>>(written.clone());
-    if P::SCALE == exact_units::Magnitude::ONE {
-        let Text(back) =
-            back.unwrap_or_else(|e| panic!("{s:?} wrote {written}, which reads as {e}"));
-        assert!(same(back.get(), v.get()), "{s:?} wrote {written}");
-    } else if let Ok(Text(back)) = back {
-        // a scaled float goes through f64 both ways and may come back another float (`52.65 mV` of an f64 writes
-        // `0.05264999999999999 V`): P2401#3nov-0058h; NaN stays NaN and a number a number
-        assert_eq!(
-            back.get().is_nan(),
-            v.get().is_nan(),
-            "{s:?} wrote {written}"
-        );
-    }
+    let Text(back) = back.unwrap_or_else(|e| panic!("{s:?} wrote {written}, which reads as {e}"));
+    let bits = |v: T| match v.to_repr() {
+        exact_units::Repr::Float(x) if !x.is_nan() => Some(x.to_bits()),
+        _ => None,
+    };
+    assert_eq!(bits(back.get()), bits(v.get()), "{s:?} wrote {written}");
 }
 
 #[cfg(not(any(kani, fuzzing)))]

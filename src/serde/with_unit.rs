@@ -3,8 +3,11 @@
 //! `collect_str` and read from the `&str` the format hands over.
 //!
 //! Written as `{:#}` writes it: the value in the unit itself, exact where the steps are a fraction of integers
-//! whose decimal ends (`0.0015 s`, a [Q15](crate::Q15) of 0.8 as `0.79998779296875`), the shortest float form
-//! otherwise (a [Duty16](crate::Duty16) of 1/65535 steps, a scale with π).
+//! whose decimal ends (`0.0015 s`, a [Q15](crate::Q15) of 0.8 as `0.79998779296875`), else a float near it after a
+//! `≈` (`≈0.5000076295109483`, a [Duty16](crate::Duty16) of 1/65535 steps; a scale with π). A text is written only
+//! where it reads back as the same value, bit for bit; else serializing is an error, and the field needs the plain
+//! number. Every value of an integer storage below 2⁵¹ steps and of a float storage in a power of ten has a text; what
+//! can fail is a value beside another one with the same `≈` digits, such as an `f64` in steps of π/180.
 //!
 //! Read: a decimal number (`1.5`, `-2e-3`, `1_000`), then the field's unit, with or without an SI prefix (`1.5 ms`,
 //! `1500 µs` or `1500 us`, `0.0015 s`; a binary prefix too, `4 KiB`), the space optional. Only a prefix the unit
@@ -17,12 +20,13 @@
 //!
 //! - not the field's unit: `"5 kg" is not in s (with or without an SI prefix)`;
 //! - not a whole number of steps: `"1.2345 ms" is not a whole number of 1 µs steps`, with the nearest values the
-//!   field can hold. Where `{:#}` writes a value of the field as a float (the decimal of its steps doesn't end), the
-//!   text it writes reads back to that value, so every value round-trips;
+//!   field can hold;
+//! - marked `≈`, but not the text `{:#}` writes for exactly one value of the field: `"≈0.5" is approximate`;
 //! - past the storage: `"70 s" doesn't fit u16 in 1 ms steps`;
 //! - outside the bounds, as the plain number is: `6000 ms is out of 1..=5000 ms (Second, u16)`.
 //!
-//! A float storage takes the nearest float to the value, worked out in `f64`.
+//! A float storage takes the float nearest the value, rounded once where the field's scale is a power of ten or the
+//! number of steps is a fraction of `u128`s, else worked out in `f64`. A number past the largest float is an error.
 //!
 //! An [Exact] field is written as `{}` writes it, with the prefix it picks: `"79.99998046875 MHz"`, `"333.[3] kHz"`,
 //! `"1000/7919 kHz"`. It reads what a `Fixed` of its unit reads, a repetend in brackets and a fraction too
@@ -76,17 +80,22 @@
 
 use crate::OutOfRange;
 use crate::exact::read_text as read_exact;
-use crate::fixed::write_number_unit;
+use crate::fixed::storage::Repr;
+use crate::fixed::{Factor, convert, write_number_unit};
+use crate::format::number::APPROX;
 use crate::text::unit::{TextPrefix, UnitText, prefix_note, prefix_of};
-use crate::text::{Buf, Decimal};
+use crate::text::{BufOf, Decimal};
 use crate::tree::is_ratio;
 use crate::{
-    Bounds, Exact, ExactNum, Fixed, FixedScale, ParseExactError, Storage, Uncertain, Unit,
+    Bounds, Exact, ExactNum, Fixed, FixedScale, ParseExactError, Rounding, Storage, Uncertain, Unit,
 };
 use ::serde::de::{self, Deserializer, Visitor};
-use ::serde::ser::Serializer;
+use ::serde::ser::{Error as _, Serializer};
 use core::fmt::{self, Write};
 use core::marker::PhantomData;
+
+/// Room for the text of any float in any scale: its digits, some 370 zeros around them, and the unit.
+type Text = BufOf<512>;
 
 /// A value [with_unit](super::with_unit) writes and reads as text: a [Fixed] (written as `{:#}`, read exactly into
 /// its scale and storage), an [Exact] (written as `{}`, with the prefix it picks, read exactly) or an [Uncertain] (its
@@ -202,7 +211,15 @@ impl<V: Value> Visitor<'_> for TextVisitor<V> {
 
 impl<U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> Value for Fixed<U, P, T, B> {
     fn write_text<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_str(&format_args!("{self:#}"))
+        let mut text = Text::new();
+        let written = write!(text, "{self:#}").is_ok();
+        let back = read::<U, P, T, B>(text.as_str()).ok();
+        if !written || !back.is_some_and(|b| same_bits(b.get(), self.get())) {
+            return Err(S::Error::custom(format_args!(
+                "{self:?} has no text that reads back as this value: store the plain number"
+            )));
+        }
+        serializer.serialize_str(text.as_str())
     }
 
     fn read_text<E: de::Error>(s: &str) -> Result<Self, E> {
@@ -270,6 +287,8 @@ enum Kind<T> {
     Unit,
     /// Between two values the field can hold, `None` where that one is past the storage.
     NotWhole(Option<T>, Option<T>),
+    /// Marked `≈`, and not the text of exactly one value.
+    Approx,
     /// Past the storage.
     Fit,
     /// Outside the bounds.
@@ -315,6 +334,12 @@ impl<U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> fmt::Display for TextErro
                     (None, None) => Ok(()),
                 }
             }
+            Kind::Approx => write!(
+                f,
+                "{input:?} is approximate, and not the text of exactly one value in "
+            )
+            .and_then(|()| write_step::<U, P>(f))
+            .and_then(|()| f.write_str(" steps")),
             Kind::Fit => {
                 write!(f, "{input:?} doesn't fit {} in ", T::NAME)?;
                 write_step::<U, P>(f)?;
@@ -335,39 +360,41 @@ fn fixed<U, P, T: Storage>(v: T) -> Fixed<U, P, T> {
     Fixed::new_unchecked(v)
 }
 
+/// The same value, bit for bit for a float; every NaN is the same.
+fn same_bits<T: Storage>(a: T, b: T) -> bool {
+    match (a.to_repr(), b.to_repr()) {
+        (Repr::Float(a), Repr::Float(b)) => {
+            a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan())
+        }
+        (Repr::Int(a), Repr::Int(b)) => a == b,
+        _ => false,
+    }
+}
+
 /// `s` as a value of the field.
 fn read<U: Unit, P: FixedScale, T: Storage, B: Bounds<T>>(
     s: &str,
 ) -> Result<Fixed<U, P, T, B>, Kind<T>> {
     let s = s.trim();
-    let (special, (dec, rest)) = match Decimal::parse(s) {
-        Some(d) => (None, d),
-        None if T::IS_FLOAT => match special_float(s) {
-            Some((x, rest)) => (
-                Some(x),
-                (
-                    Decimal {
-                        neg: false,
-                        m: 0,
-                        e: 0,
-                    },
-                    rest,
-                ),
-            ),
-            None => return Err(Kind::Form),
-        },
-        None => return Err(Kind::Form),
+    let (approx, s) = match s.strip_prefix(APPROX) {
+        Some(s) => (true, s),
+        None => (false, s),
     };
-    let prefix = prefix_of::<U>(rest.trim()).ok_or(Kind::Unit)?;
-    let v = if T::IS_FLOAT {
-        let x = match special {
-            Some(x) => x,
-            None => to_f64(s, rest).ok_or(Kind::Form)?,
-        };
-        let x = prefix.prefix.scale_f64(x) / P::SCALE.to_f64();
-        T::from_float(x).ok_or(Kind::Fit)?
+    let v = if let Some((dec, rest)) = Decimal::parse(s) {
+        let prefix = prefix_of::<U>(rest.trim()).ok_or(Kind::Unit)?;
+        if T::IS_FLOAT {
+            let neg = s.starts_with(['-', crate::format::MINUS_SIGN]);
+            float::<U, P, T>(dec, neg, prefix, approx)?
+        } else {
+            steps::<U, P, T>(dec, prefix, approx)?
+        }
     } else {
-        steps::<U, P, T>(dec, prefix)?
+        let (x, rest) = special_float(s).filter(|_| T::IS_FLOAT).ok_or(Kind::Form)?;
+        prefix_of::<U>(rest.trim()).ok_or(Kind::Unit)?;
+        if approx {
+            return Err(Kind::Approx);
+        }
+        T::from_float(x).ok_or(Kind::Fit)?
     };
     Fixed::try_new(v).map_err(|_| Kind::Bounds(v))
 }
@@ -393,126 +420,226 @@ fn special_float(s: &str) -> Option<(f64, &str)> {
     None
 }
 
-/// The number at the start of `s` (before `rest`) as the nearest `f64`: core's parser, which rounds correctly, on
-/// the digits without their `_` (copied for that, so up to 128 bytes; without `_` of any length).
-fn to_f64(s: &str, rest: &str) -> Option<f64> {
-    let number = s.get(..s.len().checked_sub(rest.len())?)?;
-    if !number.contains('_') {
-        return number.parse().ok();
+/// The float of steps of `P` in `dec` times `prefix`: the one whose `{:#}` text it is, or without `approx` the nearest
+/// one. `neg` is the sign of a zero.
+fn float<U: Unit, P: FixedScale, T: Storage>(
+    dec: Decimal,
+    neg: bool,
+    prefix: TextPrefix,
+    approx: bool,
+) -> Result<T, Kind<T>> {
+    if dec.m == 0 {
+        if approx {
+            return Err(Kind::Approx);
+        }
+        return T::from_float(if neg { -0.0 } else { 0.0 }).ok_or(Kind::Fit);
     }
-    let mut buf = Buf::new();
-    for part in number.split('_') {
-        buf.write_str(part).ok()?;
+    let nearest = nearest::<P, T>(dec, prefix).ok_or(Kind::Fit)?;
+    // a power of ten only moves the point of a float's shortest digits: the nearest float is the one written
+    if !approx && P::SCALE.as_pow10().is_some() {
+        return Ok(nearest);
     }
-    buf.as_str().parse().ok()
+    let value = dec.times_pow10(prefix.pow10).ok_or(Kind::Fit)?;
+    match written_as::<U, P, T>(value, prefix, approx, beside(nearest)) {
+        Some(v) => Ok(v),
+        None if approx => Err(Kind::Approx),
+        None => Ok(nearest),
+    }
 }
 
-/// The exact number of steps of `P` in `dec` times `prefix`, as `T`; where that is not whole, the value whose `{:#}`
-/// text is `dec` (a scale whose decimals don't end writes the float's shortest form).
+/// The float nearest `dec`, not 0, times `prefix` in steps of `P`; `None` past the largest one.
+fn nearest<P: FixedScale, T: Storage>(dec: Decimal, prefix: TextPrefix) -> Option<T> {
+    let shift = P::SCALE.as_pow10().filter(|_| prefix.pow2 == 0);
+    let v = if let Some(shift) = shift {
+        let e = dec
+            .e
+            .checked_add(prefix.pow10)?
+            .checked_sub(i32::from(shift))?;
+        parsed::<T>(Decimal { e, ..dec })?
+    } else {
+        let exact = P::SCALE.to_ratio().and_then(|(num, den)| {
+            let f = in_steps(dec, prefix, num, den)?;
+            let p = i128::try_from(f.p).ok()?;
+            let p = Repr::Int(if dec.neg { p.checked_neg()? } else { p });
+            let per = Factor {
+                num: 1,
+                den: f.q,
+                shift: 0,
+            };
+            convert::<T>(
+                p,
+                per,
+                Some(Rounding::NearestEven),
+                crate::Overflow::Checked,
+            )
+        });
+        match exact {
+            Some(v) => v,
+            None => T::from_float(near_steps::<P>(dec, prefix)?)?,
+        }
+    };
+    match v.to_repr() {
+        Repr::Float(x) if x.is_finite() => Some(v),
+        _ => None,
+    }
+}
+
+/// `dec` as the nearest float of `T`, by core's parser, which rounds once; ±∞ past the largest.
+fn parsed<T: Storage>(dec: Decimal) -> Option<T> {
+    let mut buf = Text::new();
+    let sign = if dec.neg { "-" } else { "" };
+    write!(buf, "{sign}{}e{}", dec.m, dec.e).ok()?;
+    let x = if is_f32::<T>() {
+        f64::from(buf.as_str().parse::<f32>().ok()?)
+    } else {
+        buf.as_str().parse().ok()?
+    };
+    T::from_float(x)
+}
+
+/// Steps of `P` in `dec` times `prefix`, worked out in `f64`: near enough to find the value written as `dec`.
+fn near_steps<P: FixedScale>(dec: Decimal, prefix: TextPrefix) -> Option<f64> {
+    let x = parsed::<f64>(dec)?;
+    Some(prefix.prefix.scale_f64(x) / P::SCALE.checked_to_f64()?)
+}
+
+/// Whether the float storage `T` is `f32`, not `f64`.
+fn is_f32<T: Storage>() -> bool {
+    size_of::<T>() == size_of::<f32>()
+}
+
+/// The float `v` and the three on either side of it.
+fn beside<T: Storage>(v: T) -> impl Iterator<Item = T> {
+    let x = match v.to_repr() {
+        Repr::Float(x) => x,
+        Repr::Int(_) => f64::NAN,
+    };
+    let step = |x: f64, up: bool| {
+        if is_f32::<T>() {
+            #[expect(
+                clippy::as_conversions,
+                clippy::cast_possible_truncation,
+                reason = "x is a value of an f32 storage, so it is an f32"
+            )]
+            let x = x as f32;
+            f64::from(if up { x.next_up() } else { x.next_down() })
+        } else if up {
+            x.next_up()
+        } else {
+            x.next_down()
+        }
+    };
+    let side = move |up| {
+        core::iter::successors(Some(x), move |&x| Some(step(x, up)))
+            .skip(1)
+            .take(3)
+    };
+    core::iter::once(x)
+        .chain(side(true))
+        .chain(side(false))
+        .filter_map(T::from_float)
+}
+
+/// The exact number of steps of `P` in `dec` times `prefix`, as `T`; with `approx` the value whose `{:#}` text `dec`
+/// is.
 fn steps<U: Unit, P: FixedScale, T: Storage>(
     dec: Decimal,
     prefix: TextPrefix,
+    approx: bool,
 ) -> Result<T, Kind<T>> {
     let value = dec.times_pow10(prefix.pow10).ok_or(Kind::Fit)?;
-    let Some((num, den)) = P::SCALE.to_ratio() else {
-        // a scale with π or a root: the nearest values by f64, then the one that writes as the text
-        let x = prefix.prefix.scale_f64(dec_to_f64(dec)) / P::SCALE.to_f64();
-        #[expect(
-            clippy::as_conversions,
-            clippy::cast_possible_truncation,
-            reason = "a float to the integer next to it, saturating at the ends of i128: only a candidate, checked below"
-        )]
-        let n = x as i128;
-        return written_as::<U, P, T>(value, prefix, [n.saturating_sub(1), n, n.saturating_add(1)]);
+    let sign = |x: u128| {
+        let x = i128::try_from(x).ok()?;
+        if dec.neg { x.checked_neg() } else { Some(x) }
     };
-    // value · den / num, in lowest terms: the powers first, so the digits of a decimal that is exactly some binary
-    // steps (a Q31's 31 digits) cancel before the scale multiplies; the scale first where that overflows
-    let powers = |f: Frac| f.pow(10, value.e).and_then(|f| f.pow(2, prefix.pow2));
-    let scale = |f: Frac| f.mul(den).and_then(|f| f.div(num));
-    let m = Frac::of(dec.m);
-    let f = powers(m)
-        .and_then(scale)
-        .or_else(|| scale(m).and_then(powers));
-    let Some(f) = f else {
+    let ratio = P::SCALE.to_ratio();
+    let exact = ratio.and_then(|(num, den)| in_steps(dec, prefix, num, den));
+    if !approx && ratio.is_some() && exact.is_none() {
         // past u128: far too large for any storage, or a fraction of a step far too small to be one
         return Err(if value.e < 0 {
             Kind::NotWhole(None, None)
         } else {
             Kind::Fit
         });
-    };
-    let sign = |x: u128| {
-        let x = i128::try_from(x).ok()?;
-        if dec.neg { x.checked_neg() } else { Some(x) }
-    };
-    if f.q == 1 {
+    }
+    if let Some(f) = exact.filter(|f| f.q == 1 && !approx) {
         let n = sign(f.p).ok_or(Kind::Fit)?;
         return T::from_int(n).ok_or(Kind::Fit);
     }
+    if dec.m == 0 {
+        // no steps of any scale, and never approximate
+        return if approx { None } else { T::from_int(0) }.ok_or(Kind::Approx);
+    }
     // between floor and floor + 1 steps
-    let floor = f.p.checked_div(f.q).ok_or(Kind::Fit)?;
+    let floor = if let Some(f) = exact {
+        f.p.checked_div(f.q).ok_or(Kind::Fit)?
+    } else {
+        // a scale with π or a root, or digits past u128: by f64
+        #[expect(
+            clippy::as_conversions,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "the integer below a float of steps, saturating at the end of u128: only a candidate"
+        )]
+        let n = near_steps::<P>(dec, prefix).ok_or(Kind::Fit)?.abs() as u128;
+        n
+    };
+    if approx {
+        let from = floor.saturating_sub(1);
+        let found = (from..=floor.saturating_add(2))
+            .filter_map(sign)
+            .filter_map(T::from_int);
+        return written_as::<U, P, T>(value, prefix, true, found).ok_or(Kind::Approx);
+    }
     let (a, b) = (sign(floor), floor.checked_add(1).and_then(sign));
-    let found = [a, b].into_iter().flatten();
-    written_as::<U, P, T>(value, prefix, found).map_err(|_| {
-        match (a.and_then(T::from_int), b.and_then(T::from_int)) {
-            (None, None) => Kind::Fit,
-            // the lower value first
-            (a, b) if dec.neg => Kind::NotWhole(b, a),
-            (a, b) => Kind::NotWhole(a, b),
-        }
+    Err(match (a.and_then(T::from_int), b.and_then(T::from_int)) {
+        (None, None) => Kind::Fit,
+        // the lower value first
+        (a, b) if dec.neg => Kind::NotWhole(b, a),
+        (a, b) => Kind::NotWhole(a, b),
     })
 }
 
-/// The candidate whose `{:#}` text is `value` (in the unit, prefix applied), else the nearest two for the error.
+/// The steps of `num / den` in `dec` times `prefix`, `None` past `u128`.
+fn in_steps(dec: Decimal, prefix: TextPrefix, num: u128, den: u128) -> Option<Frac> {
+    // value · den / num, in lowest terms: the powers first, so the digits of a decimal that is exactly some binary
+    // steps (a Q31's 31 digits) cancel before the scale multiplies; the scale first where that overflows
+    let e = dec.e.checked_add(prefix.pow10)?;
+    let powers = |f: Frac| f.pow(10, e).and_then(|f| f.pow(2, prefix.pow2));
+    let scale = |f: Frac| f.mul(den).and_then(|f| f.div(num));
+    let m = Frac::of(dec.m);
+    powers(m)
+        .and_then(scale)
+        .or_else(|| scale(m).and_then(powers))
+}
+
+/// The one candidate whose `{:#}` text is `value` (in the unit, prefix applied), after a `≈` for `approx`; `None`
+/// where no candidate or more than one is written so.
 fn written_as<U: Unit, P: FixedScale, T: Storage>(
     value: Decimal,
     prefix: TextPrefix,
-    candidates: impl IntoIterator<Item = i128>,
-) -> Result<T, Kind<T>> {
-    let mut near: [Option<T>; 2] = [None, None];
-    for n in candidates {
-        let Some(v) = T::from_int(n) else { continue };
-        if prefix.pow2 == 0 && writes_value::<U, P, T>(v, value) {
-            return Ok(v);
-        }
-        near = match near {
-            [None, _] => [Some(v), None],
-            [a, None] => [a, Some(v)],
-            [_, b] => [b, Some(v)],
-        };
+    approx: bool,
+    candidates: impl Iterator<Item = T>,
+) -> Option<T> {
+    if prefix.pow2 != 0 {
+        return None;
     }
-    match near {
-        [None, None] => Err(Kind::Fit),
-        [a, b] => Err(Kind::NotWhole(a, b)),
-    }
+    let mut found = candidates.filter(|&v| writes_value::<U, P, T>(v, value, approx));
+    let one = found.next()?;
+    found.next().is_none().then_some(one)
 }
 
-/// Whether `{:#}` of `v` writes the number `value`.
-fn writes_value<U: Unit, P: FixedScale, T: Storage>(v: T, value: Decimal) -> bool {
-    let mut buf = Buf::new();
+/// Whether `{:#}` of `v` writes the number `value`, after a `≈` for `approx`.
+fn writes_value<U: Unit, P: FixedScale, T: Storage>(v: T, value: Decimal, approx: bool) -> bool {
+    let mut buf = Text::new();
     if write!(buf, "{:#}", fixed::<U, P, T>(v)).is_err() {
         return false;
     }
-    Decimal::parse(buf.as_str()).is_some_and(|(d, _)| d == value)
-}
-
-/// The nearest `f64` to `dec`, near enough to pick candidates: rounded at each power of ten.
-fn dec_to_f64(dec: Decimal) -> f64 {
-    #[expect(
-        clippy::as_conversions,
-        clippy::cast_precision_loss,
-        reason = "the nearest f64, a candidate only"
-    )]
-    let mut x = dec.m as f64;
-    let (step, n) = if dec.e >= 0 {
-        (10.0, dec.e)
-    } else {
-        (0.1, dec.e.saturating_neg())
+    let (marked, text) = match buf.as_str().strip_prefix(APPROX) {
+        Some(text) => (true, text),
+        None => (false, buf.as_str()),
     };
-    for _ in 0..n.min(400) {
-        x *= step;
-    }
-    if dec.neg { -x } else { x }
+    marked == approx && Decimal::parse(text).is_some_and(|(d, _)| d == value)
 }
 
 /// A fraction of `u128`s in lowest terms, `q >= 1`.

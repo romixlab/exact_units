@@ -223,7 +223,8 @@ pub fn each_base<'t, E: Tree<'t>>(e: &E, f: &mut dyn FnMut(MarkerId<'t>)) -> boo
     each_base_at(e, f, 0)
 }
 
-/// Factor to coherent SI of the whole tree, as a float; `None` like [dim], and where a scale keeps a measured constant
+/// Factor to coherent SI of the whole tree, rounded to a float (once for each unit in it and once for each product or
+/// quotient); `None` like [dim], and where a scale keeps a measured constant
 /// (μ₀, G), which has no value without a named set ([Magnitude::resolve](crate::Magnitude::resolve)).
 pub fn factor<'t, E: Tree<'t>>(e: &E) -> Option<f64> {
     factor_at(e, 0)

@@ -42,6 +42,16 @@ assert_eq!(format!("{k:#}"), "4096 B");
 assert_eq!(format!("{q:#}"), "0.79998779296875"); // 0.8 isn't a binary fraction
 ```
 
+Where the decimal doesn't end, or the scale has a $\pi$ in it, no digits are the value. The digits of a float near it then follow a `≈`:
+
+```rust
+use exact_units::{Fixed, prefix::Rational, units::Volt};
+
+let third = Fixed::<Volt, Rational<1, 3>, u8>::new(1);
+assert_eq!(format!("{third:#}"), "≈0.3333333333333333 V");
+assert_eq!(format!("{third:#.2}"), "0.33 V"); // the precision names the rounding
+```
+
 ## Prefixes on powers
 
 The SI Brochure (9th ed., §3) gives a prefix to its symbol, and the power applies to the prefixed unit: [[mm³]] is $(10^{-3}\,\unit{m})^3$, so $10^{-9}\,\unit{m^3}$. A scale of $10^{-3}$ on [[m³/s]] is therefore not `mm³/s`, it is `dm³/s`.

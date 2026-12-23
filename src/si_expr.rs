@@ -94,8 +94,8 @@ impl<'i> SIExpr<'i> {
         tree::dim(&self.resolved(table)).map(|x| x.same(d))
     }
 
-    /// The factor to coherent SI of the whole tree as a float, [magnitude](Self::magnitude) is the exact one; `None`
-    /// like [dim](Self::dim).
+    /// The factor to coherent SI of the whole tree, rounded to a float: [magnitude](Self::magnitude) is the exact one;
+    /// `None` like [dim](Self::dim).
     #[must_use]
     pub fn factor<'a, T: UnitTable + ?Sized>(&self, table: &'a T) -> Option<f64>
     where

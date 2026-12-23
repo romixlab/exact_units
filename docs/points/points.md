@@ -106,7 +106,23 @@ assert_eq!(DegC::from_raw(2500).to::<AbsoluteZero, Milli, u32>(), Some(MilliK::f
 assert_eq!(MilliK::from_raw(298_155).to::<Celsius, Centi, i16>(), None);
 ```
 
-The factor and the offset are worked out at compile time: at run time a multiply, an add and a divide by constants.
+Between integers the factor and the offset are worked out at compile time: at run time a multiply, an add and a divide by constants.
+
+A float follows the same rule: the exact value, worked out from the float's bits, or `None` where it is no float of the target, past its range included. `to_rounded` rounds that value once, by the `Rounding` you name:
+
+```rust
+use exact_units::{Fixed, Point, Rounding, origins::{AbsoluteZero, Celsius}, prefix::{Centi, One}, units::Kelvin};
+
+let t = Point::<Celsius, Fixed<Kelvin, Centi, i16>>::from_raw(2500);
+assert_eq!(t.to::<Celsius, One, f64>().map(|t| t.raw()), Some(25.0));
+assert_eq!(t.to::<AbsoluteZero, One, f64>(), None); // 298.15 is no f64
+let near = t.to_rounded::<AbsoluteZero, One, f64>(Rounding::NearestEven);
+assert_eq!(near.map(|t| t.raw()), Some(298.15));
+let whole = t.to_rounded::<AbsoluteZero, One, u16>(Rounding::Floor);
+assert_eq!(whole.map(|t| t.raw()), Some(298));
+```
+
+A factor with $\pi$ in it (degrees into radians) converts through `to_rounded` only, as for a `Fixed`.
 
 ## Comparing with a literal
 

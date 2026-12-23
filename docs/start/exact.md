@@ -332,10 +332,9 @@ The crate's own properties are checked three ways: drawn inputs, Kani proofs ove
 
 These places break a rule above. Each is known and tracked, and until it is fixed you should know about it:
 
-- **A `Point` of a float storage converts through `f64`.** `Point::to` between origins (°C to °F in an `f32`) works `(x · num + offset) / den` in `f64`, so it rounds twice, and a modulo origin reduces a float in `f64` too. `Fixed`'s own `to` and `convert` are exact for floats.
 - **Integer `/` truncates**, as the storage's own `/` does: $3\,\unit{V} / 2\,\unit{A}$ is $1\,\unit{V/A}$. `per_into` and `times_into` name a rounding.
 - **`+` without bounds is the storage's own `+`**: a panic on overflow in a debug build, a wrap in a release build. Bounds `Saturating`, `Wrapping` or `checked_add` say what you mean.
-- **`Fixed::convert_rounded` and `to_rounded` across $\pi$, $\ln 2$ or $\ln 10$** work with a 64-bit approximation of the factor, so within $\lvert x \rvert \cdot 2^{-64}$ of a rounding step they can be one step off, and say nothing. $527\,999\,952\,486°$ is $9\,215\,337\,621\,254\,319\,373.571..$ [[nrad]], whose nearest is …374; a `Fixed` gives …373. The same value as an `Exact` goes through the certified `Exact::convert_rounded`, which bounds the factor by 128-bit intervals and gives the true value's rounding or refuses (P2401#12nov-1853 makes `Fixed`'s certified too):
+- **`Fixed::convert_rounded`, `Fixed::to_rounded` and `Point::to_rounded` across $\pi$, $\ln 2$ or $\ln 10$** work with a 64-bit approximation of the factor, so within $\lvert x \rvert \cdot 2^{-64}$ of a rounding step they can be one step off, and say nothing. $527\,999\,952\,486°$ is $9\,215\,337\,621\,254\,319\,373.571..$ [[nrad]], whose nearest is …374; a `Fixed` gives …373. The same value as an `Exact` goes through the certified `Exact::convert_rounded`, which bounds the factor by 128-bit intervals and gives the true value's rounding or refuses (P2401#12nov-1853 makes `Fixed`'s certified too):
 
     ```rust
     # #[cfg(feature = "angle")] {
@@ -354,4 +353,3 @@ These places break a rule above. Each is known and tracked, and until it is fixe
 - **A logarithm, a root or $\pi$ in `f64`.** `Fixed::to_level` (a gain's $\ln$; an `Exact` gain's `to_level_rounded` is certified), `log_decrement` and `from_log_decrement` work their value in `f64` and then round it once by the `Rounding` you pass. The mode is named, but the number rounded is the `f64` one, so within an ulp of a rounding step the result can be one step off.
 - **A modulo point's raw value isn't reduced at construction.** `Point::from_raw` on a `Modulo` origin whose period is less than `2^BITS` steps keeps a raw value past the period, so a 33-bit PTS in a `u64` made from `1 << 33` is not equal to the one made from `0`, though their difference is 0. `+`, `-` and `to` reduce (PT-9).
 - **A table codec's nearest rounding past its ends takes the end code.** `Codec::encode` with `NearestEven` or `NearestAway` gives a `Table` codec's first or last code for a value past it (Exif's Av 11 encodes as f/32), though `Codec`'s docs say such a value is refused; `Floor` and `Ceil` refuse it. Tracked as LVL-14.
-- **`{:#}` printing** falls back to a float where the exact decimal doesn't end, without marking the text as approximate.

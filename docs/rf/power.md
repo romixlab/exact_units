@@ -35,7 +35,7 @@ use exact_units::{Fixed, prefix::One, units::{VoltAmpere, Watt}};
 let _ = Fixed::<VoltAmpere, One, f64>::bounded(2300.0).convert::<Watt, One, f64>();
 ```
 
-`apparent` of an integer storage is $\lvert S \rvert$ only where the square root of the exact `norm_sqr` is a whole number that fits (a Pythagorean triple), and `None` otherwise. A float storage gives the root rounded, as every float operation is.
+`apparent` of an integer storage is $\lvert S \rvert$ only where the square root of the exact `norm_sqr` is a whole number that fits (a Pythagorean triple), and `None` otherwise. A float storage gives the root rounded, as every float operation is, and `None` where it is past the largest float.
 
 ```rust
 # #[cfg(all(feature = "electrical", feature = "dimensionless"))] {

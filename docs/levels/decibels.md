@@ -154,7 +154,7 @@ A part of a level (`q!(20 dB +- 1 %)`) doesn't compile, nor does a range that ev
 
 `log10` isn't in `core`, so without `std` the feature `libm` provides it (pure Rust). With `libm` on, a host and a firmware compute the same bits.
 
-`from_db` returns `None` where the gain isn't a whole number of steps. The rounding is then written down:
+Into an integer, `from_db`, `from_np` and `to_gain` give the exact gain or `None`. Only a whole number of decades has one (octaves too, for a level in stops), as the gain of any other level is irrational. The rounding is then written down, from a float:
 
 ```rust
 use exact_units::{Fixed, Rounding, prefix::{Milli, One}, units::{Per, Volt}};

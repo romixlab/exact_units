@@ -13,6 +13,66 @@ use exact_units::units::{
 };
 use exact_units::{Fixed, Rounding, Saturating, Wrapping};
 
+/// `base^k · steps`, where it is a whole number up to `u64::MAX`.
+#[cfg(any(feature = "std", feature = "libm"))]
+fn whole_power(base: i128, k: i64, steps: i128) -> Option<u64> {
+    let p = base.checked_pow(u32::try_from(k.unsigned_abs()).ok()?);
+    let y = if k >= 0 {
+        p?.checked_mul(steps)?
+    } else {
+        let p = p?;
+        (steps % p == 0).then(|| steps / p)?
+    };
+    u64::try_from(y).ok()
+}
+
+/// A level into an integer gain is the exact one or none: `x` cdB is `10^(x / 2000)` of V/V and `10^(x / 1000)` of
+/// W/W, irrational unless the exponent is whole. The same from a float of dB, and for a loss of `-x`.
+#[cfg(all(feature = "electrical", any(feature = "std", feature = "libm")))]
+pub(crate) fn whole_gain(x: i32) {
+    use exact_units::units::{Volt, Watt};
+    type Root<P> = Fixed<Per<Volt, Volt>, P, u64>;
+    type Power<P> = Fixed<Per<Watt, Watt>, P, u64>;
+    let want = |per: i32, steps| {
+        (x % per == 0)
+            .then(|| whole_power(10, i64::from(x / per), steps))
+            .flatten()
+    };
+    let level = Fixed::<Decibel, Centi, i32>::new(x);
+    let loss = Fixed::<Loss<Decibel>, Centi, i32>::new(-x);
+    let root: Option<Root<Micro>> = level.to_gain();
+    let power: Option<Power<One>> = level.to_gain();
+    let by_loss: Option<Root<Micro>> = loss.to_gain();
+    assert_eq!(root.map(Fixed::get), want(2000, 1_000_000), "{x} cdB");
+    assert_eq!(power.map(Fixed::get), want(1000, 1), "{x} cdB");
+    assert_eq!(by_loss, root, "{x} cdB of loss");
+    if x % 100 == 0 {
+        let db = f64::from(x / 100);
+        assert_eq!(Root::<Micro>::from_db(db), root, "{db} dB");
+        assert_eq!(Power::<One>::from_db(db), power, "{db} dB");
+        // the next float is no whole number of decades, though its gain in f64 is whole from 2^53 on
+        assert_eq!(Power::<One>::from_db(db.next_up()), None, "past {db} dB");
+    }
+}
+
+/// Whole and fractional stops into an integer gain: `2^(x / 8)` of a power, exact or none; nepers only at 0.
+#[cfg(all(feature = "electrical", any(feature = "std", feature = "libm")))]
+pub(crate) fn whole_gain_of_stops(x: i32) {
+    use exact_units::prefix::Pow2;
+    use exact_units::units::{Stop, Watt};
+    let gain = Fixed::<Stop, Pow2<-3>, i32>::new(x).to_gain::<Per<Watt, Watt>, Micro, u64>();
+    let want = (x % 8 == 0)
+        .then(|| whole_power(2, i64::from(x / 8), 1_000_000))
+        .flatten();
+    assert_eq!(gain.map(Fixed::get), want, "{x}/8 stops");
+    let gain = Fixed::<Neper, Milli, i32>::new(x).to_gain::<Per<Watt, Watt>, Micro, u64>();
+    assert_eq!(
+        gain.map(Fixed::get),
+        (x == 0).then_some(1_000_000),
+        "{x} mNp"
+    );
+}
+
 /// `x` hundredths of a dB into µNp, rounded by `r`: `x · ln10 · 500` exactly (1 dB is ln10/20 Np), and the same for
 /// a loss.
 pub(crate) fn db_to_np(x: i16, r: Rounding) {
@@ -211,6 +271,33 @@ mod tests {
     /// A gain from 10⁻⁹ to 10⁹.
     fn gain() -> impl Strategy<Value = f64> {
         (-9.0f64..9.0).prop_map(|e| 10f64.powf(e))
+    }
+
+    /// Every level from -400 dB to 400 dB in hundredths, and every eighth of a stop to ±100.
+    #[cfg(all(feature = "electrical", any(feature = "std", feature = "libm")))]
+    #[test]
+    fn whole_gains() {
+        for x in -40_000..=40_000 {
+            whole_gain(x);
+        }
+        for x in -800..=800 {
+            whole_gain_of_stops(x);
+        }
+    }
+
+    /// A gain past the largest float is none, not infinite.
+    #[cfg(all(feature = "electrical", any(feature = "std", feature = "libm")))]
+    #[test]
+    fn gains_past_a_float() {
+        use exact_units::units::Watt;
+        type G<T> = Fixed<Per<Watt, Watt>, One, T>;
+        assert_eq!(G::<f64>::from_db(4000.0), None);
+        assert_eq!(G::<f64>::from_np(400.0), None);
+        assert_eq!(G::<f32>::from_db(400.0), None);
+        assert_eq!(G::<f32>::from_db_f32(400.0), None);
+        assert_eq!(G::<f32>::from_np_f32(50.0), None);
+        let level = Fixed::<Decibel, One, f64>::bounded(4000.0);
+        assert_eq!(level.to_gain::<Per<Watt, Watt>, One, f64>(), None);
     }
 
     proptest! {

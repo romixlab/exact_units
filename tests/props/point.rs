@@ -1,11 +1,7 @@
 //! Property 8: a point converted to another origin and steps is `(x · step₁ + offset₁ - offset₂) / step₂`, exact in
 //! `i128`, reduced into the period of a modulo origin (`[0, m)` unsigned, `[-m/2, m - m/2)` signed), and `None` where
-//! it isn't whole or doesn't fit the storage. Floats are the same within the float's own error.
+//! it isn't whole or doesn't fit the storage. Floats: `point_float.rs`.
 #![cfg(not(kani))]
-#![expect(
-    clippy::as_conversions,
-    reason = "a test casts the values it chose and the references it computes; the cast lints say why each fits"
-)]
 #![expect(
     clippy::arithmetic_side_effects,
     reason = "a test computes with the values it chose, which fit; an overflow fails the test"
@@ -14,7 +10,7 @@
 use super::rounding::Int;
 use exact_units::prefix::{Kilo, Milli, One, Pow2, Rational};
 use exact_units::units::Ratio;
-use exact_units::{Fixed, FixedScale, Modulo, Offset, Origin, Point, Storage};
+use exact_units::{Fixed, FixedScale, Modulo, Offset, Origin, Point};
 
 macro_rules! origins {
     ($($name:ident: $offset:expr $(, $modulus:ty)?;)*) => {$(
@@ -92,78 +88,6 @@ pub(crate) fn converts<O1, P1, T1, O2, P2, T2>(
     assert_eq!(got, want, "{x:?}: {num}/{den}");
 }
 
-/// The same conversion for floats: within the error of the arithmetic, reduced into `[0, m)` for a modulo origin.
-pub(crate) fn converts_float<O1, P1, T1, O2, P2>(
-    x: f64,
-    from: Side,
-    to: Side,
-    period: Option<(i128, i128)>,
-) where
-    O1: Origin<Unit = Ratio>,
-    O2: Origin<Unit = Ratio, Reference = O1::Reference>,
-    P1: FixedScale,
-    P2: FixedScale,
-    T1: Storage + FromF64,
-{
-    let p = Point::<O1, Fixed<Ratio, P1, T1>>::new(
-        Fixed::try_new(T1::from_f64(x)).expect("x is a number"),
-    );
-    let x = T1::to_f64(T1::from_f64(x));
-    let got = p.to::<O2, P2, f64>().map(Point::raw);
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "the fractions of the cases are small: exact in f64"
-    )]
-    let f = |(n, d): (i128, i128)| n as f64 / d as f64;
-    let (a1, a2) = (f(from.off), f(to.off));
-    let (s1, s2) = (f(from.step), f(to.step));
-    let want = (x * s1 + a1 - a2) / s2;
-    let got = got.expect("a float point converts");
-    let tolerance = 1e-9 * (want.abs() + (a1 - a2).abs() / s2 + 1.0);
-    match period {
-        None => assert!((got - want).abs() <= tolerance, "{x}: {got} vs {want}"),
-        Some((p_num, p_den)) => {
-            let m = f((p_num, p_den)) / s2;
-            assert!((0.0..m).contains(&got), "{x}: {got} not in 0..{m}");
-            let off = (got - want).rem_euclid(m);
-            assert!(
-                off <= tolerance || m - off <= tolerance,
-                "{x}: {got} vs {want} mod {m}"
-            );
-        }
-    }
-}
-
-/// A storage a float case reads its input from.
-pub(crate) trait FromF64: Copy {
-    fn from_f64(x: f64) -> Self;
-    fn to_f64(self) -> f64;
-}
-
-impl FromF64 for f64 {
-    fn from_f64(x: f64) -> Self {
-        x
-    }
-
-    fn to_f64(self) -> f64 {
-        self
-    }
-}
-
-impl FromF64 for i32 {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "the input is drawn within i32"
-    )]
-    fn from_f64(x: f64) -> Self {
-        x as i32
-    }
-
-    fn to_f64(self) -> f64 {
-        f64::from(self)
-    }
-}
-
 /// `n / d` as a pair.
 const fn q(n: i128, d: i128) -> (i128, i128) {
     (n, d)
@@ -217,27 +141,5 @@ mod tests {
         wrap_kilo: Quarter, Kilo, i32, Side::new(q(-11, 4), q(1000, 1)) => DegreesAt, One, i16, Side::new(q(1, 2), ONE), period q(360, 1);
         wrap_binary_u8: Zero, One, i64, Side::new(NO, ONE) => Sixteen, One, u8, Side::new(q(3, 1), ONE), period q(16, 1);
         wrap_binary_i8: Zero, One, i64, Side::new(NO, ONE) => Sixteen, One, i8, Side::new(q(3, 1), ONE), period q(16, 1);
-    }
-
-    /// Floats: the same conversion within rounding, reduced into the period.
-    macro_rules! float_cases {
-        ($($name:ident: $o1:ty, $p1:ty, $t1:ident, $f1:expr => $o2:ty, $p2:ty, $f2:expr $(, period $per:expr)?;)*) => {$(
-            proptest! {
-                #[test]
-                fn $name(x in -1.0e6..1.0e6f64) {
-                    converts_float::<$o1, $p1, $t1, $o2, $p2>(x, $f1, $f2, None $(.or(Some($per)))?);
-                }
-            }
-        )*};
-    }
-
-    float_cases! {
-        float_offset: Zero, One, f64, Side::new(NO, ONE) => Seven, One, Side::new(q(7, 1), ONE);
-        float_fractions: Third, Rational<1, 3>, f64, Side::new(q(5, 3), q(1, 3)) => Quarter, Rational<7, 5>, Side::new(q(-11, 4), q(7, 5));
-        float_from_int: Third, Rational<1, 3>, i32, Side::new(q(5, 3), q(1, 3)) => Quarter, Milli, Side::new(q(-11, 4), q(1, 1000));
-        float_kilo: Seven, Kilo, f64, Side::new(q(7, 1), q(1000, 1)) => Zero, Milli, Side::new(NO, q(1, 1000));
-        float_wrap: Seven, One, f64, Side::new(q(7, 1), ONE) => Degrees, One, Side::new(NO, ONE), period q(360, 1);
-        float_wrap_fractions: Third, Rational<1, 3>, f64, Side::new(q(5, 3), q(1, 3)) => DegreesAt, Milli, Side::new(q(1, 2), q(1, 1000)), period q(360, 1);
-        float_wrap_from_int: Quarter, Kilo, i32, Side::new(q(-11, 4), q(1000, 1)) => DegreesAt, One, Side::new(q(1, 2), ONE), period q(360, 1);
     }
 }

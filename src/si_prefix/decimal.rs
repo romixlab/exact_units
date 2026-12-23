@@ -65,7 +65,7 @@ impl fmt::Display for PrefixDecimal {
         let digits = Digits::of(self).ok_or(fmt::Error)?;
         let prec = f.precision();
         // pad writes the body twice (once to count it for the width): each time from the first digit
-        pad(f, self.neg, |f| {
+        pad(f, "", self.neg, |f| {
             let mut d = digits;
             match prec {
                 Some(p) => d.write_rounded(p, f),
@@ -106,7 +106,7 @@ impl Digits {
         if pow2 > 0 {
             m.shl(u32::from(pow2.unsigned_abs()))?;
         } else if pow2 < 0 {
-            // 2^-b = 5^b / 10^b
+            // a power of a half is that power of 5 over the same power of 10
             m.mul_pow5(u32::from(pow2.unsigned_abs()))?;
             e -= i32::from(pow2.unsigned_abs());
         }

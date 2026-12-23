@@ -1202,7 +1202,10 @@ impl Magnitude {
         (x / den).checked_mul(num)
     }
 
-    /// `x · self` in floats, `None` with μ₀, G or m_u left in the magnitude ([checked_to_f64](Self::checked_to_f64)).
+    /// `x · self` in floats, rounded (once for the fraction's product, once for its quotient, or for the factor and the
+    /// product), so near the exact product and not always the nearest float: for a display. An exact or once rounded
+    /// product is a conversion of a [Fixed](crate::Fixed). `None` with μ₀, G or m_u left in the magnitude
+    /// ([checked_to_f64](Self::checked_to_f64)).
     #[must_use]
     pub fn apply_f64(&self, x: f64) -> Option<f64> {
         Some(match self.to_ratio() {
