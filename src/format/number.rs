@@ -286,9 +286,10 @@ pub(crate) fn write_signed(
 }
 
 /// A power of ten after a number's digits: `e−9` with [Minus::Sign], `e6`; nothing for 0.
-struct Exponent {
-    exp: i32,
-    minus: Minus,
+#[derive(Copy, Clone, Debug)]
+pub(crate) struct Exponent {
+    pub(crate) exp: i32,
+    pub(crate) minus: Minus,
 }
 
 impl fmt::Display for Exponent {
@@ -331,7 +332,7 @@ impl<F: Fn(&mut fmt::Formatter<'_>) -> fmt::Result> fmt::Display for Body<F> {
 }
 
 /// Counts characters, as the formatter's width does.
-struct Count(usize);
+pub(crate) struct Count(pub(crate) usize);
 
 impl fmt::Write for Count {
     #[expect(

@@ -217,3 +217,82 @@ assert_eq!(lane.value(5e-6, &Area::EXPR).to_string(), format!("{s}{s}{s}5 mm²")
 ```
 
 The text still reads back: `str::trim` removes figure spaces, and every reader of this crate takes U+2212 as a minus. The formatter's own width, fill, alignment, `+` and `0` options apply to the whole field, the unit included, as they do for `Fixed`'s `{:#}`.
+
+## A number that changes in place
+
+A readout under a cursor, a lane's scale or a live table changes many times a second, and a number that gets one character longer pushes everything beside it. A `Field` writes such a number so that nothing moves. It takes a value and a unit as `Format` does, and it differs in what it holds:
+
+- `Field` is the settings: how many decimals, which prefix, where the sign goes. It is `Copy` and can be a `const`, and one serves every place that writes alike.
+- `Held` is the state of one place, 18 bytes: the prefix, the decimals and the width written so far. Each readout, lane or column has its own, and it belongs to one unit.
+
+`Field::range` sets the prefix, the decimals and the width from the ends of a range, and `Field::show` writes a value:
+
+```rust
+use exact_units::format::{Decimals, FIGURE_SPACE, Field, Held};
+use exact_units::units::Ampere;
+use exact_units::Unit;
+
+const LANE: Field = Field::live(Decimals::significant(4));
+let mut held = Held::new();
+LANE.range(&mut held, -2.0, 2.0, &Ampere::EXPR);
+let mut text = |x: f64| LANE.show(&mut held, Some(x), &Ampere::EXPR).to_string();
+let s = FIGURE_SPACE;
+assert_eq!(text(0.012), format!("{s}0.012 A"));
+assert_eq!(text(-0.012), "−0.012 A");
+assert_eq!(text(-0.0002), format!("{s}0.000 A"));
+```
+
+The minus is U+2212 and has a place of its own, thousands stand apart by a thin space (U+2009), and a value that rounds to zero has no sign. `SignPlace::WhenNegative` keeps no place until a number is negative, for a duration or a size, and `SignPlace::Plus` writes the `+` as well.
+
+A value past the range keeps the prefix and widens the number, and the number stays that wide until `Field::range` is called again. `Field::grow` is for a range that follows live data: it only widens.
+
+### A prefix with a margin
+
+A field without a range follows its value. A value that wanders around 1000 µs would flip between µs and ms, so the prefix changes with a margin: up from 1200, down under 0.8 of the larger unit. The margin is compared on the decimal digits, so 0.0012 s is exactly 1200 µs. A range set anew keeps its prefix by the same margin. `Field::prefix` fixes one instead.
+
+```rust
+use exact_units::format::{Decimals, Field, Held, SignPlace};
+use exact_units::units::Second;
+use exact_units::Unit;
+
+// known to 1 µs, with room for "1 200" from the start
+const DURATION: Field = Field::live(Decimals::Step { step: -6, most: 3 })
+    .sign(SignPlace::WhenNegative)
+    .room(5);
+let mut held = Held::new();
+let mut text = |x: f64| DURATION.show(&mut held, Some(x), &Second::EXPR).to_string();
+assert_eq!(text(998e-6), "\u{2007}\u{2009}998 µs");
+assert_eq!(text(1.001e-3), "1\u{2009}001 µs");
+assert_eq!(text(1.2e-3), "1.200 ms");
+assert_eq!(text(0.8e-3), "0.800 ms");
+assert_eq!(text(0.799e-3), "\u{2007}\u{2009}799 µs");
+```
+
+`Decimals` says how many digits follow the point: a `Fixed` number, a `Step` that the source can tell apart (none in µs and three in ms, above), or a number of `Significant` digits at the larger end of the range.
+
+### No value
+
+No value (`None`) and NaN write a dash at the place of the last digit, in the width of the number, and the unit stays. An infinity writes `∞` in the same place, since −∞ dB is a level and not a missing one.
+
+### A value that stays
+
+`Field::still` is for a card or a table's cell. A still value has the decimals it has and no more than `Decimals` allows, with a `~` before a value that needed rounding. Without a range it takes the prefix that `Format` chooses. Rows written with one `Held` align on the decimal mark once `Field::measure` has seen all of them:
+
+```rust
+use exact_units::format::{Decimals, Field, Held};
+use exact_units::units::Volt;
+use exact_units::{Prefix, Unit};
+
+let cell = Field::still(Decimals::Fixed(3)).prefix(Prefix::Unit);
+let rows = [12.5, 3.0, 0.12345];
+let mut column = Held::new();
+for x in rows {
+    cell.measure(&mut column, Some(x), &Volt::EXPR);
+}
+let texts = rows.map(|x| cell.show(&mut column, Some(x), &Volt::EXPR).number().to_string());
+assert_eq!(texts[0], "\u{2007}12.5\u{2007}\u{2007}");
+assert_eq!(texts[1], "\u{2007}\u{2007}3\u{2008}\u{2007}\u{2007}\u{2007}");
+assert_eq!(texts[2], "\u{2007}~0.123");
+```
+
+The text of a `Field` is for a person. A reader of this crate takes the text of a `Format`, which has no spaces between thousands.

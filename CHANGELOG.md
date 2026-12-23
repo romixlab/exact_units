@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+### 🚀 Features
+
+- `format::Field` and `Held`: a changing number keeps its width, and its prefix changes with a margin (IO-25).
+- `Field` writes a dash for no value, thin spaces between thousands, U+2212 and never −0 (IO-25).
+- `format::Value` takes a `u64` (IO-25).
+
 ## [0.1.2] - 2026-12-15
 
 ### Features

@@ -5,7 +5,8 @@
 //!
 //! A [Format] says how: how many digits ([Digits]), which minus ([Minus]), one prefix for every value or one per
 //! value, and a fixed width padded with figure spaces ([Pad]). [Format::value] writes one value; [Format::over] fixes
-//! the prefix, the decimals and the width for a whole range, such as an axis or a column, from its ends.
+//! the prefix, the decimals and the width for a whole range, such as an axis or a column, from its ends. A number that
+//! changes in place, so that nothing beside it moves, is a [Field]'s, with a [Held] for what it remembers.
 //!
 //! ```
 //! # #[cfg(feature = "mechanical")] {
@@ -27,7 +28,12 @@ use core::fmt::{self, Write as _};
 use core::num::NonZeroU8;
 
 pub(crate) mod choose;
+mod field;
 pub(crate) mod number;
+
+pub use field::{
+    DASH, Decimals, Field, FieldNumber, FieldText, FieldUnit, Held, SignPlace, THIN_SPACE,
+};
 
 /// U+2007 FIGURE SPACE: a space as wide as a digit in a font whose digits have one width, which [Pad::FigureSpace]
 /// fills with. `str::trim` removes it, so text padded with it reads back.
@@ -54,10 +60,7 @@ impl Digits {
     /// [Digits::Significant] of `n`, and of 1 for 0.
     #[must_use]
     pub const fn significant(n: u8) -> Self {
-        match NonZeroU8::new(n) {
-            Some(n) => Digits::Significant(n),
-            None => Digits::Significant(NonZeroU8::MIN),
-        }
+        Digits::Significant(one_at_least(n))
     }
 }
 
@@ -711,6 +714,12 @@ impl From<u32> for Value {
     }
 }
 
+impl From<u64> for Value {
+    fn from(x: u64) -> Self {
+        Value::Exact(Fraction::int(i128::from(x)))
+    }
+}
+
 impl Value {
     /// Below zero; `-0.0` is not.
     fn is_negative(self) -> bool {
@@ -917,6 +926,14 @@ pub(crate) fn integer_digits(f: &mut fmt::Formatter<'_>, q: u128, d: i32) -> fmt
     Decimal::integer(q, d)?.write(f, None)
 }
 
+/// `n` significant digits, and 1 for 0.
+const fn one_at_least(n: u8) -> NonZeroU8 {
+    match NonZeroU8::new(n) {
+        Some(n) => n,
+        None => NonZeroU8::MIN,
+    }
+}
+
 /// A number's digits, worked out and not yet written: zeros stand before and after where the digits don't reach. No
 /// digits is zero.
 #[derive(Copy, Clone, Debug)]
@@ -978,11 +995,7 @@ impl Decimal {
                 // the significant digits down to 10^-d in the prefix
                 let n = shortest.exp().saturating_add(shift).saturating_add(d);
                 if n < 0 {
-                    // below one step: one step where the value is above half of it
-                    let first = shortest.digits().first().copied();
-                    let past_half =
-                        first.is_some_and(|c| c > b'5' || (c == b'5' && shortest.len > 1));
-                    return Self::integer(u128::from(n == -1 && past_half), d);
+                    return Self::integer(u128::from(n == -1 && shortest.past_half()), d);
                 }
                 (Some(usize::try_from(n).map_err(|_| fmt::Error)?), Some(d))
             }
@@ -1061,6 +1074,12 @@ struct Sci {
 }
 
 impl Sci {
+    /// Whether the number is above half of the power of ten after its first digit's: 5.1, not 5.
+    fn past_half(&self) -> bool {
+        let first = self.digits().first().copied();
+        first.is_some_and(|c| c > b'5' || (c == b'5' && self.len > 1))
+    }
+
     fn new() -> Sci {
         Sci {
             digits: [0; SCI_DIGITS],
