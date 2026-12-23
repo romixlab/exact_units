@@ -461,6 +461,19 @@ fn derived_names() {
     assert_eq!(aliases("Volt"), [""; 0]);
 }
 
+/// Every nuclear symbol of its own reads in `q!`.
+#[cfg(all(feature = "q", feature = "nuclear"))]
+#[test]
+fn nuclear_symbols_read() {
+    use exact_units::prefix::One;
+    use exact_units::{Fixed, q};
+    assert!(Fixed::<units::Curie, One, i32>::new(5) == q!(5 Ci));
+    assert!(Fixed::<units::Dalton, One, i32>::new(5) == q!(5 Da));
+    assert!(Fixed::<units::Roentgen, One, i32>::new(5) == q!(5 R));
+    assert!(Fixed::<units::Barn, One, i32>::new(5) == q!(5 b));
+    assert!(Fixed::<units::Rem, One, i32>::new(5) == q!(5 rem));
+}
+
 /// No two named units share a symbol but the pairs that are one unit of two quantities (SI Brochure table 6 lists each
 /// pair on one line): W/m² of heat flux and irradiance; m²·s⁻² of absorbed and equivalent dose differ in their
 /// symbols. A loss shares its gain's symbol (dB, Np): their dimensions tell them apart, and so do the bel's and the

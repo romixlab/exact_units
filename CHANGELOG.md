@@ -16,6 +16,7 @@
 - `Complex::apparent` of an `i32` refuses a root that only looks whole in `f64`: 2³⁰ + 1j is `None` (CPX-4).
 - `Fixed::over` is the exact product rounded once, integers and floats alike, without `std` or `libm` (LVL-3).
 - `times_into`, `per_into` and `Complex`'s round a float's exact product once by the `Rounding` given (NUM-6).
+- `q!` reads the `nuclear` units, `q!(5 Ci)`: before, none of them compiled (UNIT-14).
 
 ## [0.1.2] - 2026-12-15
 

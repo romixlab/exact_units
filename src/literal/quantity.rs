@@ -1007,6 +1007,26 @@ macro_rules! __q_customary {
     };
 }
 
+#[cfg(feature = "nuclear")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __q_nuclear {
+    ($symbol:literal; $($p:tt)*) => { $crate::$($p)* };
+}
+
+#[cfg(not(feature = "nuclear"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __q_nuclear {
+    ($symbol:literal; $($p:tt)*) => {
+        ::core::compile_error!(concat!(
+            "q!: ",
+            $symbol,
+            " needs exact_units' feature `nuclear`"
+        ))
+    };
+}
+
 /// `x` of `S` as a value of `U`, exactly: a [Fraction], or a compile error for units that don't convert, a factor
 /// with π, ln 10 or a root in it (an [Exact] is a fraction, and 90° is no fraction of radians), or a literal past
 /// what a `Fraction` holds.
