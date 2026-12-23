@@ -8,7 +8,7 @@ A typed value writes itself: `Exact<Volume>` and `Fixed<Volt, Milli, i16>` know 
 
 ## A value and its unit
 
-A `Format` says how a value is written, and `Format::value` takes the value and its unit. The unit is any unit tree: the `EXPR` of a unit marker, an entry of `units::ALL`, a unit the `Registry` read from text, or an `SIExpr` from the wire. The value is an `f64`, an `f32`, an integer or an exact `Fraction`.
+A `Format` says how a value is written, and `Format::value` takes the value and its unit. The unit is any unit tree: the `EXPR` of a unit marker, an entry of `units::ALL`, a unit the `Registry` read from text, or an `SIExpr` from the wire. The value is an `f64`, an `f32`, an integer or an exact `Fraction`. An `f32` has its own shortest digits: `0.1_f32` is `0.1`.
 
 ```rust
 use exact_units::format::Format;

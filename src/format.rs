@@ -246,7 +246,7 @@ impl Format {
         }
         let exact = match x {
             Value::Exact(v) => v,
-            Value::Float(v) => Fraction::from_f64(v)?,
+            Value::Float(v) => Fraction::from_f64(v.to_f64())?,
         };
         if exact.is_zero() {
             return None;
@@ -527,7 +527,7 @@ impl Format {
             };
         }
         let scaled = match x {
-            Value::Float(v) => prefix.magnitude().map(|m| Value::Float(v / m.to_f64())),
+            Value::Float(v) => v.in_prefix(prefix).map(Value::Float),
             Value::Exact(v) => value_in(&v, prefix).map(Value::Exact),
         };
         match scaled {
@@ -673,20 +673,51 @@ impl<'a> Tree<'a> for NoUnit {
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum Value {
     /// A float. NaN and the infinities are written by name: `NaN`, `inf`, `-inf`.
-    Float(f64),
+    Float(Float),
     /// An exact fraction, as an [Exact](crate::Exact) holds it.
     Exact(Fraction),
 }
 
+/// A float of either width. Each has decimal digits of its own: the shortest that read back as that `f32` or that
+/// `f64`, so `0.1_f32` is `0.1` and not the `0.10000000149011612` of the `f64` equal to it.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Float {
+    /// An `f32`.
+    F32(f32),
+    /// An `f64`.
+    F64(f64),
+}
+
+impl Float {
+    /// The same number as an `f64`, exactly.
+    #[must_use]
+    pub fn to_f64(self) -> f64 {
+        match self {
+            Float::F32(x) => f64::from(x),
+            Float::F64(x) => x,
+        }
+    }
+
+    /// The number of `prefix` that this number of the unit is, in the same width; `None` for a prefix without a
+    /// magnitude.
+    fn in_prefix(self, prefix: Prefix) -> Option<Self> {
+        let m = prefix.magnitude()?;
+        Some(match self {
+            Float::F32(x) => Float::F32(Prefix::Unit.ratio_to(prefix)?.apply_f32(x)),
+            Float::F64(x) => Float::F64(x / m.to_f64()),
+        })
+    }
+}
+
 impl From<f64> for Value {
     fn from(x: f64) -> Self {
-        Value::Float(x)
+        Value::Float(Float::F64(x))
     }
 }
 
 impl From<f32> for Value {
     fn from(x: f32) -> Self {
-        Value::Float(f64::from(x))
+        Value::Float(Float::F32(x))
     }
 }
 
@@ -724,7 +755,7 @@ impl Value {
     /// Below zero; `-0.0` is not.
     fn is_negative(self) -> bool {
         match self {
-            Value::Float(x) => x < 0.0,
+            Value::Float(x) => x.to_f64() < 0.0,
             Value::Exact(x) => x.is_negative(),
         }
     }
@@ -734,7 +765,8 @@ impl Value {
     fn decade(self, digits: Digits) -> Option<i32> {
         match self {
             Value::Float(x) => {
-                if !x.is_finite() || x == 0.0 {
+                let v = x.to_f64();
+                if !v.is_finite() || v == 0.0 {
                     return None;
                 }
                 let precision = match digits {
@@ -791,6 +823,7 @@ impl<'t, E: Tree<'t>> fmt::Display for Formatted<'_, E> {
         };
         let shown = |prefix| UnitShown(prefix, self.unit, self.with_unit);
         if let Value::Float(x) = self.value
+            && let x = x.to_f64()
             && !x.is_finite()
         {
             style.width = None;
@@ -950,11 +983,11 @@ impl Decimal {
     fn rounded(x: Value, shift: i32, digits: Digits) -> Result<Self, fmt::Error> {
         let (exact, float) = match x {
             Value::Exact(v) => (Some(v), v.to_f64()),
-            Value::Float(v) => (Fraction::from_f64(v), v),
+            Value::Float(v) => (Fraction::from_f64(v.to_f64()), v.to_f64()),
         };
         match exact.and_then(|v| exact_digits(v, shift, digits)) {
             Some((q, d)) => Self::integer(q, d),
-            None => Self::float(float, shift, digits),
+            None => Self::float(Float::F64(float), shift, digits),
         }
     }
 
@@ -981,14 +1014,14 @@ impl Decimal {
     /// `|v| · 10^shift` from the float's own decimal digits: its shortest ones for [Digits::All], else rounded by
     /// Rust's float formatting, which is exact on the float. Other digits are for a float no [Fraction] holds (below
     /// 2⁻¹⁰⁷, or from 2¹⁸³ up), and digits past [SCI_DIGITS] are written as zeros.
-    fn float(v: f64, shift: i32, digits: Digits) -> Result<Self, fmt::Error> {
-        let v = v.abs();
+    fn float(v: Float, shift: i32, digits: Digits) -> Result<Self, fmt::Error> {
+        let is_zero = v.to_f64() == 0.0;
         let (precision, decimals) = match digits {
             Digits::All => (None, None),
             Digits::Significant(s) => (Some(usize::from(s.get()).saturating_sub(1)), None),
             Digits::Decimals(d) => {
                 let d = i32::from(d);
-                if v == 0.0 {
+                if is_zero {
                     return Ok(Self::zero(d));
                 }
                 let shortest = Sci::of(v, None).ok_or(fmt::Error)?;
@@ -1000,7 +1033,7 @@ impl Decimal {
                 (Some(usize::try_from(n).map_err(|_| fmt::Error)?), Some(d))
             }
         };
-        if v == 0.0 {
+        if is_zero {
             let shown = precision.and_then(|p| i32::try_from(p).ok()).unwrap_or(0);
             return Ok(Self::zero(shown));
         }
@@ -1091,11 +1124,13 @@ impl Sci {
     }
 
     /// `|x|` in scientific notation: its shortest digits, or `precision` digits after the first.
-    fn of(x: f64, precision: Option<usize>) -> Option<Sci> {
+    fn of(x: Float, precision: Option<usize>) -> Option<Sci> {
         let mut s = Sci::new();
-        match precision {
-            Some(p) => write!(s, "{:.*e}", p, x.abs()),
-            None => write!(s, "{:e}", x.abs()),
+        match (x, precision) {
+            // rounded from the exact value, which both widths have in common
+            (_, Some(p)) => write!(s, "{:.*e}", p, x.to_f64().abs()),
+            (Float::F32(x), None) => write!(s, "{:e}", x.abs()),
+            (Float::F64(x), None) => write!(s, "{:e}", x.abs()),
         }
         .ok()?;
         Some(s)

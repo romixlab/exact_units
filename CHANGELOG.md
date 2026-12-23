@@ -1,10 +1,18 @@
 ## [Unreleased]
 
+### ⚠️ Breaking
+
+- `format::Value::Float` holds a `format::Float`, an `f32` or an `f64`; `Value::from` takes either as before (IO-20).
+
 ### 🚀 Features
 
 - `format::Field` and `Held`: a changing number keeps its width, and its prefix changes with a margin (IO-25).
 - `Field` writes a dash for no value, thin spaces between thousands, U+2212 and never −0 (IO-25).
 - `format::Value` takes a `u64` (IO-25).
+
+### 🐛 Fixes
+
+- `Format` and `Field` write an `f32` by its own shortest digits: `0.1`, not `0.10000000149011612` (IO-20).
 
 ## [0.1.2] - 2026-12-15
 

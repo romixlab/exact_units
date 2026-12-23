@@ -3,7 +3,7 @@
 
 use super::number::{Count, Exponent};
 use super::{
-    Decimal, Digits, FIGURE_SPACE, Format, MINUS_SIGN, Minus, Sci, UnitText, Value, choose,
+    Decimal, Digits, FIGURE_SPACE, Float, Format, MINUS_SIGN, Minus, Sci, UnitText, Value, choose,
     exponent, one_at_least,
 };
 use crate::exact::decimal::Expansion;
@@ -400,8 +400,8 @@ impl Field {
     fn lay_out(&self, held: &mut Held, x: Option<Value>) -> FieldNumber {
         let scale = held.scale_or_unit();
         let (body, rounded) = match x {
-            Some(Value::Float(v)) if v.is_infinite() => (Body::Infinity, false),
-            Some(Value::Float(v)) if v.is_nan() => (Body::Nothing, false),
+            Some(Value::Float(v)) if v.to_f64().is_infinite() => (Body::Infinity, false),
+            Some(Value::Float(v)) if v.to_f64().is_nan() => (Body::Nothing, false),
             None => (Body::Nothing, false),
             Some(x) => match self.digits(scale.apply(x), held.decimals) {
                 Ok((digits, rounded)) => (Body::Digits(digits), rounded),
@@ -595,7 +595,7 @@ impl Scale {
         let k = match self.prefix.pow10() {
             Some(k) => i32::from(k),
             None => (self.prefix.magnitude())
-                .and_then(|m| Sci::of(m.to_f64(), None))
+                .and_then(|m| Sci::of(Float::F64(m.to_f64()), None))
                 .map_or(0, |s| s.exp()),
         };
         k.saturating_add(i32::from(self.exp))
@@ -607,15 +607,12 @@ impl Scale {
             let shift = self.pow10().saturating_neg();
             return Scaled { x, shift };
         }
-        let float = |v: f64| {
-            let m = self.prefix.magnitude().map_or(1.0, |m| m.to_f64());
-            Value::Float(v / m)
-        };
+        // unchanged for a prefix without a magnitude
+        let float = |v: Float| Value::Float(v.in_prefix(self.prefix).unwrap_or(v));
         let x = match x {
             Value::Float(v) => float(v),
-            Value::Exact(v) => {
-                value_in(&v, self.prefix).map_or_else(|| float(v.to_f64()), Value::Exact)
-            }
+            Value::Exact(v) => value_in(&v, self.prefix)
+                .map_or_else(|| float(Float::F64(v.to_f64())), Value::Exact),
         };
         Scaled { x, shift: 0 }
     }
@@ -651,7 +648,8 @@ impl Lead {
     fn of(x: Value) -> Option<Self> {
         let (decade, from_12, from_8) = match x {
             Value::Float(v) => {
-                if !v.is_finite() || v == 0.0 {
+                let float = v.to_f64();
+                if !float.is_finite() || float == 0.0 {
                     return None;
                 }
                 let s = Sci::of(v, None)?;

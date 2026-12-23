@@ -666,3 +666,15 @@ fn a_readable_size_takes_a_binary_prefix_where_it_is_whole() {
         "no binary prefix on a volt"
     );
 }
+
+#[test]
+fn an_f32_has_its_own_shortest_digits() {
+    let f = Format::new();
+    assert_eq!(f.value(0.1_f32, &NoUnit).to_string(), "0.1");
+    assert_eq!(f.value(0.0125_f32, &Meter::EXPR).to_string(), "12.5 mm");
+    assert_eq!(f.value(f32::INFINITY, &Meter::EXPR).to_string(), "inf m");
+    assert_eq!(f.value(-f32::NAN, &Meter::EXPR).to_string(), "NaN m");
+    // rounded digits are of the float's exact value, 0.100000001490116…
+    let ten = f.digits(Digits::Decimals(10));
+    assert_eq!(ten.value(0.1_f32, &NoUnit).to_string(), "0.1000000015");
+}

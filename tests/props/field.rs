@@ -63,6 +63,14 @@ fn rounded(x: f64, decimals: u8) {
     assert_eq!(ours, std, "{x:e}");
 }
 
+/// A still number whose digits fit has those `{}` writes of the same float.
+fn shortest(x: f32) {
+    let field = Field::still(Decimals::Fixed(30)).prefix(Prefix::Unit);
+    let text = field.show(&mut Held::new(), Some(x), &Volt::EXPR);
+    let ours = text.number().to_string().replace(THIN_SPACE, "");
+    assert_eq!(ours.replace('−', "-"), format!("{x}"), "{x:e}");
+}
+
 #[cfg(not(any(kani, fuzzing)))]
 mod proptests {
     use super::*;
@@ -121,6 +129,13 @@ mod proptests {
             xs in proptest::collection::vec(number(), 1..12),
         ) {
             measured(field.prefix(Prefix::Unit), &xs);
+        }
+
+        #[test]
+        fn an_f32_has_its_own_digits(x in prop_oneof![-1e6..1e6f32, -1.0..1.0f32]) {
+            if x != 0.0 && x.abs() > 1e-18 {
+                shortest(x);
+            }
         }
 
         #[test]

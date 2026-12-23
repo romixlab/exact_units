@@ -367,6 +367,29 @@ fn a_still_number_has_the_decimals_it_has() {
 }
 
 #[test]
+fn an_f32_has_its_own_shortest_digits() {
+    let card = Field::still(Decimals::Fixed(3));
+    assert_eq!(alone(card, 0.1_f32, &NoUnit), "0.1");
+    assert_eq!(alone(card, -0.1_f32, &Volt::EXPR), "−100 mV");
+    assert_eq!(alone(card, 1.23456_f32, &Volt::EXPR), "~1.235 V");
+    assert_eq!(alone(card, f32::NAN, &Volt::EXPR), "– V");
+    assert_eq!(alone(card, f32::NEG_INFINITY, &Volt::EXPR), "−∞ V");
+    // in a binary prefix too: 0.1 KiB
+    let kibi = card.prefix(Prefix::Kibi);
+    let byte = &exact_units::units::Byte::EXPR;
+    assert_eq!(alone(kibi, 102.4_f32, byte), "0.1 KiB");
+    // the margin: exactly 1 200 and exactly 0.8, though the floats are not
+    let mut held = Held::new();
+    let mut at = |s: f32| show(DURATION, &mut held, s, &Second::EXPR);
+    assert_eq!(at(998e-6), "_'998 µs");
+    assert_eq!(at(1.2e-3), "1.200 ms");
+    assert_eq!(at(0.8e-3), "0.800 ms");
+    // the largest and the smallest
+    assert_eq!(alone(LANE, f32::MAX, &Ampere::EXPR), "_340.282e6 QA");
+    assert_eq!(alone(card, 1e-45_f32, &Ampere::EXPR), "1e−15 qA");
+}
+
+#[test]
 fn a_still_prefix_is_the_values_own_or_the_ranges() {
     let card = Field::still(Decimals::Fixed(3));
     let mut held = Held::new();
