@@ -202,6 +202,8 @@ pub use damping::DampingCoefficient;
 pub use damping::LogarithmicDecrement;
 
 use crate::complex::{ComplexStorage, Policy};
+#[cfg(any(feature = "std", feature = "libm"))]
+use crate::decibel::gain::Count;
 #[cfg(any(feature = "mechanical", feature = "chemical"))]
 use crate::units::Absorbance;
 #[cfg(feature = "chemical")]
@@ -446,7 +448,8 @@ impl<U: Unit, P: crate::FixedScale, T: crate::Storage, B: crate::Bounds<T>> Fixe
     }
 
     /// The gain at this level (Np, dB, a loss in them) in `G`, scale `P2` and storage `T2`: `e^Np` for a ratio of
-    /// root-power quantities (V/V, A/A), `e^(2·Np)` for one of powers (W/W), a loss negated first. `None` as for
+    /// root-power quantities (V/V, A/A), `e^(2·Np)` for one of powers (W/W), a loss negated first. Exact or
+    /// `None` for an integer `T2` (a whole number of decades or octaves), `None` past a float's range, as for
     /// [from_db](Fixed::from_db). A source that isn't a level or a target kind without a level form (a plain
     /// [Ratio](crate::units::Ratio)) doesn't compile. Feature `std` or `libm`.
     ///
@@ -470,6 +473,16 @@ impl<U: Unit, P: crate::FixedScale, T: crate::Storage, B: crate::Bounds<T>> Fixe
     pub fn to_gain<G: Unit, P2: crate::FixedScale, T2: crate::Storage>(
         self,
     ) -> Option<Fixed<G, P2, T2>> {
+        if !T2::IS_FLOAT {
+            let count = const {
+                match in_nepers::<U, P>() {
+                    Some(step) => Some(Count::of(step, Fixed::<G, P2, T2>::LEVEL_FORM)),
+                    None => None,
+                }
+            };
+            let loss = const { sign::<U>() < 0.0 };
+            return Fixed::whole_gain(self.get().to_repr(), loss, count?);
+        }
         let v = match self.get().to_repr() {
             #[expect(
                 clippy::as_conversions,

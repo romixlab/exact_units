@@ -584,6 +584,12 @@ pub(crate) fn convert<T2: Storage>(
     }
 }
 
+/// `x · f` in `T2` where it is a value of it.
+#[cfg(any(feature = "std", feature = "libm"))]
+pub(crate) fn convert_exact<T2: Storage>(x: Repr, f: Factor) -> Option<T2> {
+    convert(x, f, None, Overflow::Checked)
+}
+
 /// `a · b · f` in `T2`, as [convert] gives `x · f`: the exact product, rounded once. With a NaN or ±∞ the product is
 /// the float one (0 · ∞ is NaN), settled as `convert` settles those.
 pub(crate) fn times<T2: Storage>(

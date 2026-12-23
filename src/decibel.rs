@@ -27,6 +27,8 @@
 //! ```
 
 pub(crate) mod exact;
+#[cfg(any(feature = "std", feature = "libm"))]
+pub(crate) mod gain;
 
 use crate::literal::Source;
 use crate::literal::big::Big;
@@ -536,6 +538,8 @@ from_db_const!(u8 u16 u32 u64 i8 i16 i32 i64 f32 f64);
 
 #[cfg(any(feature = "std", feature = "libm"))]
 use crate::num::math;
+#[cfg(any(feature = "std", feature = "libm"))]
+use gain::Count;
 
 impl<U: Unit, P: FixedScale, T: crate::Storage, B: Bounds<T>> Fixed<U, P, T, B> {
     /// The form a level of `U` takes, or a compile error for a quantity without one.
@@ -566,8 +570,10 @@ impl<U: Unit, P: FixedScale, T: crate::Storage, B: Bounds<T>> Fixed<U, P, T, B> 
         form.db_per_decade() * math::log10(x)
     }
 
-    /// The gain of a level in dB, by the form of [to_db](Self::to_db): `None` where it isn't a number of `T` (an
-    /// integer storage takes whole numbers only) or not within `B`.
+    /// The gain of a level in dB, by the form of [to_db](Self::to_db). An integer `T` takes the exact gain or none: a
+    /// whole number of decades (40 dB of V/V is 100), as every other level's gain is irrational. A float `T` takes it
+    /// worked out in `f64`, `None` past its largest float; [to_rounded](Self::to_rounded) takes that into an integer
+    /// by a named rounding. `None` too outside `B`.
     ///
     /// ```
     /// # #[cfg(feature = "electrical")] {
@@ -578,10 +584,33 @@ impl<U: Unit, P: FixedScale, T: crate::Storage, B: Bounds<T>> Fixed<U, P, T, B> 
     /// ```
     #[must_use]
     pub fn from_db(db: f64) -> Option<Self> {
+        if !T::IS_FLOAT {
+            let count = const { Count::db(Self::LEVEL_FORM) };
+            return Self::whole_gain(crate::Repr::Float(db), false, count);
+        }
         let form = const { Self::LEVEL_FORM };
         let x = math::exp10(db / form.db_per_decade());
         let x = x / const { P::SCALE.to_f64() * U::EXPR.factor() };
+        Self::float_gain(x, db)
+    }
+
+    /// A float storage's gain `x`, worked out from `level`: `None` where it overflowed.
+    fn float_gain(x: f64, level: f64) -> Option<Self> {
+        if x.is_infinite() && level.is_finite() {
+            return None;
+        }
         Self::try_new(T::from_float(x)?).ok()
+    }
+
+    /// An integer storage's gain at `v` units of a level (`-v` where `loss`), exactly.
+    pub(crate) fn whole_gain(v: crate::Repr, loss: bool, count: Count) -> Option<Self> {
+        let scale = const {
+            match U::EXPR.magnitude() {
+                Some(unit) => Some(unit.mul(P::SCALE)),
+                None => None,
+            }
+        };
+        Self::try_new(count.gain(v, loss, scale?)?).ok()
     }
 
     /// The number [to_db_f32](Self::to_db_f32) holds, worked out in `f32`.
@@ -611,6 +640,10 @@ impl<U: Unit, P: FixedScale, T: crate::Storage, B: Bounds<T>> Fixed<U, P, T, B> 
     /// ```
     #[must_use]
     pub fn from_db_f32(db: f32) -> Option<Self> {
+        if !T::IS_FLOAT {
+            let count = const { Count::db(Self::LEVEL_FORM) };
+            return Self::whole_gain(crate::Repr::Float(f64::from(db)), false, count);
+        }
         #[expect(
             clippy::as_conversions,
             clippy::cast_possible_truncation,
@@ -625,7 +658,7 @@ impl<U: Unit, P: FixedScale, T: crate::Storage, B: Bounds<T>> Fixed<U, P, T, B> 
         )]
         let x = math::exp10f(db / per_decade)
             * const { (1.0 / (P::SCALE.to_f64() * U::EXPR.factor())) as f32 };
-        Self::try_new(T::from_f32(x)?).ok()
+        Self::float_gain(f64::from(x), f64::from(db))
     }
 
     /// The number [to_np](Self::to_np) holds: `ln(x)` or `½·ln(x)` by the kind, NaN for a gain below 0.
@@ -644,8 +677,10 @@ impl<U: Unit, P: FixedScale, T: crate::Storage, B: Bounds<T>> Fixed<U, P, T, B> 
         form.np_per_ln() * math::ln(x)
     }
 
-    /// The gain of a level in Np, by the form of [to_np](Self::to_np): `None` where it isn't a number of `T` (an
-    /// integer storage takes whole numbers only) or not within `B`.
+    /// The gain of a level in Np, by the form of [to_np](Self::to_np). An integer `T` takes the exact gain or none:
+    /// that of 0 Np, as every other level's is irrational. A float `T` takes it worked out in `f64`, `None` past its
+    /// largest float; [to_rounded](Self::to_rounded) takes that into an integer by a named rounding. `None` too
+    /// outside `B`.
     ///
     /// ```
     /// # #[cfg(feature = "electrical")] {
@@ -656,10 +691,14 @@ impl<U: Unit, P: FixedScale, T: crate::Storage, B: Bounds<T>> Fixed<U, P, T, B> 
     /// ```
     #[must_use]
     pub fn from_np(np: f64) -> Option<Self> {
+        if !T::IS_FLOAT {
+            let count = const { Count::np(Self::LEVEL_FORM) };
+            return Self::whole_gain(crate::Repr::Float(np), false, count);
+        }
         let form = const { Self::LEVEL_FORM };
         let x = math::exp_e(np / form.np_per_ln());
         let x = x / const { P::SCALE.to_f64() * U::EXPR.factor() };
-        Self::try_new(T::from_float(x)?).ok()
+        Self::float_gain(x, np)
     }
 
     /// The level in octaves of power, the photographer's stops: `log2(x)` of a power ratio, `2·log2(x)` of a
@@ -685,7 +724,7 @@ impl<U: Unit, P: FixedScale, T: crate::Storage, B: Bounds<T>> Fixed<U, P, T, B> 
         let form = const { Self::LEVEL_FORM };
         let x = math::exp2(stops / (2.0 * form.np_per_ln()));
         let x = x / const { P::SCALE.to_f64() * U::EXPR.factor() };
-        Self::try_new(T::from_float(x)?).ok()
+        Self::float_gain(x, stops)
     }
 
     /// The number [to_np_f32](Self::to_np_f32) holds, worked out in `f32`.
@@ -715,6 +754,10 @@ impl<U: Unit, P: FixedScale, T: crate::Storage, B: Bounds<T>> Fixed<U, P, T, B> 
     /// ```
     #[must_use]
     pub fn from_np_f32(np: f32) -> Option<Self> {
+        if !T::IS_FLOAT {
+            let count = const { Count::np(Self::LEVEL_FORM) };
+            return Self::whole_gain(crate::Repr::Float(f64::from(np)), false, count);
+        }
         #[expect(
             clippy::as_conversions,
             clippy::cast_possible_truncation,
@@ -729,7 +772,7 @@ impl<U: Unit, P: FixedScale, T: crate::Storage, B: Bounds<T>> Fixed<U, P, T, B> 
         )]
         let x = math::exp_ef(np / per_ln)
             * const { (1.0 / (P::SCALE.to_f64() * U::EXPR.factor())) as f32 };
-        Self::try_new(T::from_f32(x)?).ok()
+        Self::float_gain(f64::from(x), f64::from(np))
     }
 }
 

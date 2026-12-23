@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+### ⚠️ Breaking
+
+- `from_db`, `from_np` and `to_gain` into an integer give the exact gain or `None`, never a whole `f64` (LVL-20).
+
+### 🐛 Fixes
+
+- A gain or an apparent power past the largest float is `None`, never infinite (LVL-20).
+- `Complex::apparent` of floats is right where `|S|²` is past the float's range (LVL-20).
+
 ## [0.2.0] - 2026-12-23
 
 ### ⚠️ Breaking

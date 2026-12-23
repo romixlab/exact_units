@@ -31,6 +31,7 @@ use shrink_wrap::prelude::*;
 pub use offset::Offset;
 
 mod offset;
+pub(crate) use offset::gcd;
 pub mod origins;
 mod scaled;
 #[cfg(all(test, feature = "std"))]
@@ -1230,8 +1231,8 @@ impl Affine {
         else {
             panic!("the factor and offset between these origins don't fit 128 bits")
         };
-        let g = offset::gcd(
-            offset::gcd(num.unsigned_abs(), add.unsigned_abs()),
+        let g = gcd(
+            gcd(num.unsigned_abs(), add.unsigned_abs()),
             den.unsigned_abs(),
         );
         #[expect(
@@ -1423,7 +1424,7 @@ const fn mul_s(a: i128, b: u128) -> Option<i128> {
     reason = "g ≥ 1 (the max), and an unsigned division by it cannot overflow"
 )]
 pub(crate) fn ratio(n: i128, d: i128) -> Number {
-    let g = offset::gcd(n.unsigned_abs(), d.unsigned_abs()).max(1);
+    let g = gcd(n.unsigned_abs(), d.unsigned_abs()).max(1);
     Number::ratio(
         (n < 0) != (d < 0),
         n.unsigned_abs() / g,

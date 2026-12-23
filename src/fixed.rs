@@ -31,6 +31,8 @@ mod product;
 pub(crate) use product::{Requant, check as check_product};
 mod exact_float;
 pub(crate) use exact_float::Factor;
+#[cfg(any(feature = "std", feature = "libm"))]
+pub(crate) use exact_float::convert_exact;
 #[cfg(feature = "levels")]
 pub(crate) use exact_float::times as times_exact;
 mod rounding;

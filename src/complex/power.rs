@@ -119,7 +119,8 @@ impl<P, T: ComplexStorage, B: Unlimited<T>> Complex<VoltAmpere, P, T, B> {
 impl<P, T: NormStorage, B: Unlimited<T>> Complex<VoltAmpere, P, T, B> {
     /// The apparent power, `|S|`, in VA (ISO 80000-6's `S`). An integer `T` gives the root only where it is whole (a
     /// Pythagorean triple), decided on the exact `norm_sqr` in integers, and `None` otherwise or where it doesn't fit
-    /// `T`. A float `T` gives the root rounded, as every float operation is.
+    /// `T`. A float `T` gives the root rounded, as every float operation is, `None` where that is past its largest
+    /// float; `|S|²` past it is no matter.
     ///
     /// ```
     /// # #[cfg(feature = "electrical")] {
@@ -132,7 +133,8 @@ impl<P, T: NormStorage, B: Unlimited<T>> Complex<VoltAmpere, P, T, B> {
     pub fn apparent(self) -> Option<Fixed<VoltAmpere, P, T, B>> {
         let root = match T::norm_sqr(self.re, self.im).to_repr() {
             Repr::Int(n) => T::from_int(whole_root(n)?)?,
-            Repr::Float(n) => T::from_float(crate::num::sqrt_f64(n))?,
+            // from the parts: the square may be past the float's range where the root isn't
+            Repr::Float(_) => float_root(to_f64(self.re), to_f64(self.im))?,
         };
         Fixed::from_number(root)
     }
@@ -175,19 +177,38 @@ fn float_power_factor(p: f64, q: f64) -> Result<f64, Undefined> {
         (true, false) => Ok(if p > 0.0 { 1.0 } else { -1.0 }),
         (false, true) => Ok(0.0),
         (false, false) => {
-            let m = p.abs().max(q.abs());
-            // 2^±600: the larger part lands within 2^±510 of 1 as only its exponent moves, its square in range
-            let s = if m > TWO_POW_510 {
-                1.0 / TWO_POW_600
-            } else if m < 1.0 / TWO_POW_510 {
-                TWO_POW_600
-            } else {
-                1.0
-            };
+            let s = square_scale(p, q);
             let (p, q) = (p * s, q * s);
             Ok(p / crate::num::sqrt_f64(p * p + q * q))
         }
     }
+}
+
+/// A power of two that brings the squares of `p` and `q` into range, 1 where they are: 2^±600 lands the larger part
+/// within 2^±510 of 1, as only its exponent moves.
+fn square_scale(p: f64, q: f64) -> f64 {
+    let m = p.abs().max(q.abs());
+    if m > TWO_POW_510 {
+        1.0 / TWO_POW_600
+    } else if m < 1.0 / TWO_POW_510 {
+        TWO_POW_600
+    } else {
+        1.0
+    }
+}
+
+/// `|p + j·q|` in the float `T`: `None` where finite parts have one past its largest float.
+fn float_root<T: Storage>(p: f64, q: f64) -> Option<T> {
+    if p.is_infinite() || q.is_infinite() {
+        return T::from_float(f64::INFINITY);
+    }
+    let s = square_scale(p, q);
+    let (a, b) = (p * s, q * s);
+    let root = crate::num::sqrt_f64(a * a + b * b) / s;
+    if root.is_infinite() {
+        return None;
+    }
+    T::from_float(root)
 }
 
 /// 2^510, exactly.
@@ -234,6 +255,27 @@ mod tests {
         assert_eq!(s.reactive().get(), 0.0);
         assert_eq!(s.apparent().unwrap().get(), 460.0);
         assert_eq!(s.power_factor().unwrap().get(), 1.0);
+    }
+
+    /// `|S|²` past the float's range or below it, and `|S|` itself past it.
+    #[test]
+    fn apparent_power_at_the_ends_of_a_float() {
+        let f32s = |re, im| {
+            let s = Complex::<VoltAmpere, One, f32>::bounded(re, im);
+            s.apparent().map(Fixed::get)
+        };
+        let f64s = |re, im| {
+            let s = Complex::<VoltAmpere, One, f64>::bounded(re, im);
+            s.apparent().map(Fixed::get)
+        };
+        assert_eq!(f32s(3e30, 4e30), Some(5e30));
+        assert_eq!(f32s(3e-30, 4e-30), Some(5e-30));
+        assert_eq!(f32s(3e38, 3e38), None);
+        let x = 2f64.powi(700);
+        assert_eq!(f64s(3.0 * x, 4.0 * x), Some(5.0 * x));
+        assert_eq!(f64s(3.0 / x, 4.0 / x), Some(5.0 / x));
+        assert_eq!(f64s(f64::MAX, f64::MAX), None);
+        assert_eq!(f64s(f64::INFINITY, 1.0), Some(f64::INFINITY));
     }
 
     #[test]
