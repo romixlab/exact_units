@@ -84,6 +84,11 @@ lint:
 api-check:
     ww api check . --require-current
 
+# The files of a new version, written by `perch release` after its bump: the API snapshot that readers of stored types
+# look its definitions up in by version
+release-files:
+    ww api save .
+
 # The fuzz crate builds (not run), so a gap like tests/props using num-bigint where fuzz/ has no such dependency
 # can't rot again. Needs a nightly toolchain and cargo-fuzz (`rustup toolchain install nightly-2026-11-19`, `cargo install cargo-fuzz`).
 # Not a `check` dependency: CI runs it in its own job (fuzz-build), on nightly, separate from the stable jobs.
