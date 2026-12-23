@@ -18,7 +18,7 @@ use exact_units::{
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-// steps of π/2¹⁵ rad: a scale that isn't a fraction of integers, so `{:#}` writes a float
+// steps of π/2¹⁵ rad: a scale that isn't a fraction of integers, so `{:#}` writes a float after `≈`
 exact_units::scale! { struct PiQ15 = "", Exact(1 / 32768, pi 1); }
 
 /// A bounded reading, the bounds away from the ends of `i16`.
@@ -182,6 +182,22 @@ pub(crate) fn text_round_trip<U: Unit, P: FixedScale, T: Storage + Debug, B: Bou
     );
 }
 
+/// `v` written with `with_unit` reads back bit for bit, or is refused by the writer where another value next to it is
+/// written with the same digits.
+#[cfg(not(kani))]
+pub(crate) fn text_round_trips_or_errors<
+    U: Unit,
+    P: FixedScale,
+    T: Storage + Debug,
+    B: Bounds<T>,
+>(
+    v: Fixed<U, P, T, B>,
+) {
+    if serde_json::to_value(Text(v)).is_ok() {
+        text_round_trip(v);
+    }
+}
+
 /// Equal, or both NaN.
 #[cfg(not(kani))]
 fn same<T: Storage>(a: T, b: T) -> bool {
@@ -260,7 +276,7 @@ pub(crate) fn any_text(s: &str) {
 mod tests {
     use super::Reading;
     use crate::strategy;
-    use exact_units::prefix::{Micro, Milli, Nano, Pow2};
+    use exact_units::prefix::{Micro, Milli, Nano, Pow2, Rational};
     use exact_units::units::{Ratio, Second, Turn, Volt};
     use exact_units::{Fixed, Range, RangeU64, Unbounded, Wrapping};
     use proptest::prelude::*;
@@ -327,6 +343,36 @@ mod tests {
         }
 
         #[test]
+        fn text_round_trip_f64_scaled(v: f64) {
+            super::text_round_trip(Fixed::<Volt, Milli, f64>::bounded(v));
+            super::text_round_trip(Fixed::<Volt, exact_units::prefix::Quetta, f64>::bounded(v));
+            super::text_round_trip(Fixed::<Volt, exact_units::prefix::Quecto, f64>::bounded(v));
+        }
+
+        /// A float in a scale that isn't a power of ten: the text reads back or there is none.
+        #[test]
+        fn text_round_trips_or_errors_f64(v: f64, n in -1e6..1e6f64, s in -1e6..1e6f32) {
+            for v in [v, n] {
+                super::text_round_trips_or_errors(Fixed::<Volt, Rational<1, 3>, f64>::bounded(v));
+                super::text_round_trips_or_errors(Fixed::<Volt, Pow2<-15>, f64>::bounded(v));
+                super::text_round_trips_or_errors(Fixed::<Volt, super::PiQ15, f64>::bounded(v));
+            }
+            // near 1, where neither the product nor the quotient leaves the normal floats, every f32 has its text
+            super::text_round_trip(Fixed::<Volt, Rational<1, 3>, f32>::bounded(s));
+            super::text_round_trip(Fixed::<Volt, super::PiQ15, f32>::bounded(s));
+            super::text_round_trip(Fixed::<Volt, Pow2<-15>, f64>::bounded(n));
+        }
+
+        #[test]
+        fn text_round_trips_or_errors_i64(v in strategy::i64()) {
+            super::text_round_trips_or_errors(Fixed::<Volt, Rational<1, 3>, i64>::new(v));
+            super::text_round_trips_or_errors(Fixed::<Volt, super::PiQ15, i64>::new(v));
+            // below 2⁵¹ steps no two values share their digits
+            super::text_round_trip(Fixed::<Volt, Rational<1, 3>, i64>::new(v >> 12));
+            super::text_round_trip(Fixed::<Volt, super::PiQ15, i64>::new(v >> 12));
+        }
+
+        #[test]
         fn text_reads_exactly(m in strategy::i64(), e in -40..=40i8, prefix in 0..7usize) {
             super::text_reads_exactly(m, e, prefix);
         }
@@ -379,6 +425,21 @@ mod tests {
                 v,
             ));
         }
+    }
+
+    /// Floats that once wrote text reading as another float, and their text.
+    #[test]
+    fn float_text_keeps_its_digits() {
+        for (v, text) in [
+            (52.65, "0.05265 V"),
+            (1e-46, &*format!("0.{}1 V", "0".repeat(48))),
+        ] {
+            let v = Fixed::<Volt, Milli, f64>::bounded(v);
+            assert_eq!(super::write(v), text);
+            super::text_round_trip(v);
+        }
+        let past = super::read::<Volt, Milli, f32, Unbounded>("1e40 V");
+        assert!(past.is_none(), "{past:?}");
     }
 
     /// The ends of u64 in ns: twenty digits.

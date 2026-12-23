@@ -14,6 +14,9 @@ use super::storage::{Repr, Storage};
 use crate::Magnitude;
 use core::cmp::Ordering;
 
+mod line;
+pub(crate) use line::{Line, Turn};
+
 /// The factor `num / den · 2^shift`: a fraction of integers (`shift` 0), or a factor that isn't one as its 64-bit
 /// fixed point (`num` below 2⁶⁴, `den` 1).
 #[derive(Copy, Clone, Debug)]
@@ -585,7 +588,6 @@ pub(crate) fn convert<T2: Storage>(
 }
 
 /// `x · f` in `T2` where it is a value of it.
-#[cfg(any(feature = "std", feature = "libm"))]
 pub(crate) fn convert_exact<T2: Storage>(x: Repr, f: Factor) -> Option<T2> {
     convert(x, f, None, Overflow::Checked)
 }

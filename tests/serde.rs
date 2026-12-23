@@ -390,8 +390,8 @@ fn with_unit_errors_say_why() {
     assert!(e.contains(r#"a number with its unit, like "1.5 V""#), "{e}");
 }
 
-/// Every value of a scale whose decimal doesn't end (Duty16: steps of 1/65535) reads back from the float text
-/// `{:#}` writes, and a decimal between two steps is refused with the two.
+/// Every value of a scale whose decimal doesn't end (Duty16: steps of 1/65535) reads back from the `≈` text
+/// `{:#}` writes, the digits without the mark are refused, and a decimal between two steps is refused with the two.
 #[test]
 fn with_unit_round_trips_every_duty16() {
     for v in 0..=u16::MAX {
@@ -402,11 +402,32 @@ fn with_unit_round_trips_every_duty16() {
             Ok(v),
             "{s}"
         );
+        // 1/65535 is 1/(3 · 5 · 17 · 257): the decimal ends for a multiple of 3 · 17 · 257 steps
+        let digits = s.strip_prefix('≈');
+        assert_eq!(digits.is_none(), v % (3 * 17 * 257) == 0, "{s}");
+        if let Some(digits) = digits {
+            assert!(
+                read::<Ratio, exact_units::prefix::Rational<1, 65535>, u16, exact_units::Unbounded>(
+                    digits
+                )
+                .is_err(),
+                "{s}"
+            );
+        }
     }
+    let e =
+        read::<Ratio, exact_units::prefix::Rational<1, 65535>, u16, exact_units::Unbounded>("≈0.5")
+            .unwrap_err();
+    assert!(
+        e.starts_with(
+            r#""≈0.5" is approximate, and not the text of exactly one value in 1·1/65535 steps"#
+        ),
+        "{e}"
+    );
     let e =
         read::<Ratio, exact_units::prefix::Rational<1, 65535>, u16, exact_units::Unbounded>("0.5")
             .unwrap_err();
-    assert!(e.starts_with(r#""0.5" is not a whole number of 1·1/65535 steps; the nearest are 0.49999237048905165 and 0.5000076295109483"#), "{e}");
+    assert!(e.starts_with(r#""0.5" is not a whole number of 1·1/65535 steps; the nearest are ≈0.49999237048905165 and ≈0.5000076295109483"#), "{e}");
 }
 
 /// Every Q15 and every BAM16 reads back from its exact text.

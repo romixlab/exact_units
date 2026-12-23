@@ -179,7 +179,7 @@ The `serde` feature gives the same rule to any serde format: a value is its stor
 - `Polar`: `{ abs, arg }`, each part as above.
 - `Decibels`: the decimal as text in JSON or TOML, `"-3.01"`.
 
-Reading checks the bounds, as construction does. A field marked `with_unit` reads and writes text with its unit, exactly into the field's scale:
+Reading checks the bounds, as construction does. A field marked `with_unit` reads and writes text with its unit, exactly into the field's scale. What it writes always reads back as the same value: digits that are only near it follow a `≈`, and a value whose text would fit another value too is an error.
 
 ```rust
 use exact_units::{Fixed, Millis, Range, prefix::Milli, units::Second};

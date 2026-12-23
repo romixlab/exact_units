@@ -1,65 +1,123 @@
-//! A number in the unit itself, as `{:#}` writes it: exact decimal digits where the steps are a fraction of integers,
-//! the formatter's precision rounded to the nearest (a tie to even, as Rust's float formatting does), and its width,
-//! fill, alignment, `+` and `0` flags around the whole field.
+//! A number in the unit itself, as `{:#}` writes it: exact decimal digits where the steps are a fraction of integers
+//! and the decimal ends, a float's shortest digits with the point moved by a power of ten, else a float's digits after
+//! `≈`. A precision rounds to the nearest (a tie to even, as Rust's float formatting does). Width, fill, alignment, `+`
+//! and `0` go around the whole field.
 
 use super::{FIGURE_SPACE, Minus, Pad};
 use crate::Magnitude;
 use crate::fixed::storage::{Repr, Storage};
+use crate::fixed::{Factor, convert_exact};
+use crate::point::gcd;
+use crate::text::{Buf, Decimal};
 use core::fmt::{self, Write as _};
 
-/// A number to write in decimal: `m / d` exactly, or a float.
+/// The mark of a number whose digits are not all of it.
+pub(crate) const APPROX: &str = "≈";
+
+/// A number to write in decimal.
 #[derive(Copy, Clone)]
 pub(crate) enum Number {
+    /// `m / d` exactly.
     Ratio { neg: bool, m: u128, d: u128 },
+    /// A float times a power of ten: the float's shortest digits `m · 10^e`, and the product rounded to a float.
+    Digits {
+        neg: bool,
+        m: u128,
+        e: i32,
+        near: f64,
+    },
+    /// A float that is the number itself, or ±∞, or NaN where the number has no value.
     Float(f64),
+    /// A float near the number.
+    Near(f64),
 }
 
 impl Number {
-    /// `v` steps of `scale`: exact when the scale is a fraction of integers and the product fits.
+    /// `v` steps of `scale`: exact when the scale is a fraction of integers and the product fits, or when a float `v`
+    /// has an exact product or a scale that only moves its point.
     pub(crate) fn of<T: Storage>(v: T, scale: Magnitude) -> Number {
+        // NaN for a scale with μ₀, G or m_u left in it: no value without a named set
+        let near = |x: f64| match scale.apply_f64(x) {
+            Some(y) => Number::Near(y),
+            None => Number::Float(f64::NAN),
+        };
         match v.to_repr() {
+            Repr::Int(0) => Number::Float(0.0),
             #[expect(
                 clippy::as_conversions,
                 clippy::cast_precision_loss,
-                reason = "no exact form (not a fraction of integers, or past u128): written as the nearest float"
+                reason = "no exact form (not a fraction of integers, or past u128): written as a float near it, marked"
             )]
-            Repr::Int(x) => {
-                let exact = scale.to_ratio().and_then(|(num, den)| {
-                    let m = x.unsigned_abs().checked_mul(num)?;
-                    Some(Self::ratio(x < 0, m, den))
-                });
-                // NaN for a scale with μ₀, G or m_u left in it: no value without a named set
-                exact
-                    .unwrap_or_else(|| Number::Float(scale.apply_f64(x as f64).unwrap_or(f64::NAN)))
-            }
-            Repr::Float(x) => Number::Float(scale.apply_f64(x).unwrap_or(f64::NAN)),
+            Repr::Int(x) => scale
+                .to_ratio()
+                .and_then(|(num, den)| {
+                    Some(Self::ratio(x < 0, x.unsigned_abs().checked_mul(num)?, den))
+                })
+                .unwrap_or_else(|| near(x as f64)),
+            Repr::Float(x) if !x.is_finite() || x == 0.0 => Number::Float(x),
+            Repr::Float(x) => Self::shifted(x, scale)
+                .or_else(|| {
+                    let (num, den) = scale.to_ratio()?;
+                    let f = Factor { num, den, shift: 0 };
+                    convert_exact(Repr::Float(x), f).map(Number::Float)
+                })
+                .unwrap_or_else(|| near(x)),
         }
     }
 
-    /// `±m / d`, `d > 0`; a float when `d` is too large to take a digit at a time.
+    /// `x`, finite and not 0, times a `scale` that is a power of ten: its shortest digits, the point moved.
+    fn shifted(x: f64, scale: Magnitude) -> Option<Number> {
+        let shift = i32::from(scale.as_pow10()?);
+        if shift == 0 {
+            return Some(Number::Float(x));
+        }
+        let mut buf = Buf::new();
+        write!(buf, "{x:e}").ok()?;
+        let (Decimal { neg, m, e }, _) = Decimal::parse(buf.as_str())?;
+        Some(Number::Digits {
+            neg,
+            m,
+            e: e.checked_add(shift)?,
+            near: scale.apply_f64(x)?,
+        })
+    }
+
+    /// `±m / d`, `d > 0`; a float near it when `d` is too large to take a digit at a time.
     #[expect(
         clippy::as_conversions,
         clippy::cast_precision_loss,
-        reason = "a d too large for the digits is shown as the nearest float"
+        reason = "a d too large for the digits is shown as a float near it, marked"
     )]
     pub(crate) fn ratio(neg: bool, m: u128, d: u128) -> Number {
         if d > u128::MAX / 10 {
-            Number::Float(m as f64 / d as f64 * if neg { -1.0 } else { 1.0 })
+            Number::Near(m as f64 / d as f64 * if neg { -1.0 } else { 1.0 })
         } else {
             Number::Ratio { neg, m, d }
         }
+    }
+
+    /// `≈` where the digits written without a precision are only near the number, else nothing. With a precision the
+    /// caller names the rounding, so there is no mark.
+    pub(crate) fn mark(self, prec: Option<usize>) -> &'static str {
+        let near = match self {
+            Number::Ratio { m, d, .. } => !ends(m, d),
+            Number::Near(_) => true,
+            Number::Digits { .. } | Number::Float(_) => false,
+        };
+        if near && prec.is_none() { APPROX } else { "" }
     }
 
     /// Below zero, `-0.0` included (it writes as `-0`); not NaN.
     pub(crate) fn is_negative(self) -> bool {
         match self {
             Number::Ratio { neg, m, .. } => neg && m != 0,
-            Number::Float(x) => x.is_sign_negative() && !x.is_nan(),
+            Number::Digits { neg, .. } => neg,
+            Number::Float(x) | Number::Near(x) => x.is_sign_negative() && !x.is_nan(),
         }
     }
 
     /// The digits without the sign: with `prec` that many after the point, rounded to the nearest, a tie to even;
-    /// without, the shortest exact form (a float's shortest form when the decimal doesn't end).
+    /// without, the exact form, or a float's shortest form where [mark](Self::mark) says so.
     #[expect(
         clippy::arithmetic_side_effects,
         reason = "d is in 1..=u128::MAX / 10 (Number::ratio) and r < d, so 10·r and 2·r fit; n and nines count digits, \
@@ -67,7 +125,18 @@ impl Number {
     )]
     pub(crate) fn write_abs(self, prec: Option<usize>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (m, d) = match self {
-            Number::Float(x) => {
+            Number::Digits { m, e, near, .. } => {
+                return match prec {
+                    Some(p) if near.is_finite() => write!(f, "{:.*}", p, near.abs()),
+                    // past the largest float the number is a whole one
+                    Some(p) => {
+                        write_digits(f, m, e)?;
+                        write_zeros(f, ".", p)
+                    }
+                    None => write_digits(f, m, e),
+                };
+            }
+            Number::Float(x) | Number::Near(x) => {
                 return match prec {
                     Some(p) => write!(f, "{:.*}", p, x.abs()),
                     None => write!(f, "{}", x.abs()),
@@ -77,11 +146,11 @@ impl Number {
         };
         let (int, mut r) = (m / d, m % d);
         let Some(prec) = prec else {
-            if !ends(d) {
+            if !ends(m, d) {
                 #[expect(
                     clippy::as_conversions,
                     clippy::cast_precision_loss,
-                    reason = "a decimal that doesn't end is shown as the float's shortest form"
+                    reason = "a decimal that doesn't end is shown as a float's shortest form, marked"
                 )]
                 return write!(f, "{}", m as f64 / d as f64);
             }
@@ -96,8 +165,8 @@ impl Number {
             }
             return Ok(());
         };
-        // Digits stream out one at a time: the last digit below 9 (or the integer part) and the 9s after it wait,
-        // as rounding up turns them into that digit + 1 and 0s.
+        // Digits stream out one at a time: the last digit below 9 (or the integer part) and the 9s after it are held
+        // back, as rounding up turns them into that digit + 1 and 0s.
         let mut held: Option<u8> = None; // None: the integer part
         let (mut nines, mut n) = (0usize, 0usize);
         while n < prec && r != 0 {
@@ -156,8 +225,39 @@ fn write_held(f: &mut fmt::Formatter<'_>, int: u128, held: Option<u8>, up: bool)
     }
 }
 
-/// Whether `1 / d` is a finite decimal: no prime in `d` but 2 and 5.
-fn ends(mut d: u128) -> bool {
+/// `m · 10^e` in decimal digits, `m` without trailing zeros.
+fn write_digits(f: &mut fmt::Formatter<'_>, m: u128, e: i32) -> fmt::Result {
+    let places = usize::try_from(e.unsigned_abs()).map_err(|_| fmt::Error)?;
+    if e >= 0 {
+        write!(f, "{m}")?;
+        return write_zeros(f, "", places);
+    }
+    let mut buf = Buf::new();
+    write!(buf, "{m}")?;
+    let digits = buf.as_str();
+    if let Some(int) = digits.len().checked_sub(places).filter(|&n| n > 0) {
+        let (int, frac) = digits.split_at_checked(int).ok_or(fmt::Error)?;
+        return write!(f, "{int}.{frac}");
+    }
+    f.write_str("0.")?;
+    write_zeros(f, "", places.saturating_sub(digits.len()))?;
+    f.write_str(digits)
+}
+
+/// `lead` and `n` zeros, nothing for no zeros.
+fn write_zeros(f: &mut fmt::Formatter<'_>, lead: &str, n: usize) -> fmt::Result {
+    if n > 0 {
+        f.write_str(lead)?;
+    }
+    for _ in 0..n {
+        f.write_str("0")?;
+    }
+    Ok(())
+}
+
+/// Whether `m / d` is a finite decimal: no prime in `d`, in lowest terms, but 2 and 5.
+fn ends(m: u128, d: u128) -> bool {
+    let mut d = d.checked_div(gcd(m, d)).unwrap_or(1);
     while d.is_multiple_of(2) {
         d /= 2;
     }
@@ -167,9 +267,11 @@ fn ends(mut d: u128) -> bool {
     d == 1
 }
 
-/// Writes `body` after the sign (`-` when `neg`, `+` for the `+` flag) as one field: [pad_sign].
+/// Writes `body` after the sign (`-` when `neg`, `+` for the `+` flag) as one field: [pad_sign]. `mark`, [APPROX] or
+/// nothing, goes before the sign.
 pub(crate) fn pad(
     f: &mut fmt::Formatter<'_>,
+    mark: &str,
     neg: bool,
     body: impl Fn(&mut fmt::Formatter<'_>) -> fmt::Result,
 ) -> fmt::Result {
@@ -177,6 +279,13 @@ pub(crate) fn pad(
         (true, _) => "-",
         (false, true) => "+",
         (false, false) => "",
+    };
+    // both marks and signs are fixed, so their pairs are too
+    let sign = match (mark.is_empty(), sign) {
+        (true, s) => s,
+        (false, "-") => "≈-",
+        (false, "+") => "≈+",
+        (false, _) => APPROX,
     };
     pad_sign(f, sign, body)
 }

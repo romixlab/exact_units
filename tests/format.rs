@@ -6,7 +6,7 @@
 )]
 
 use exact_units::origins::Celsius;
-use exact_units::prefix::{Centi, Micro, Milli, One, Pow2, Rational};
+use exact_units::prefix::{Centi, Kilo, Micro, Milli, One, Pow2, Rational};
 use exact_units::units::{Kelvin, Ohm, Ratio, Second, Volt};
 use exact_units::{Bam16, CQ15, Complex, Fixed, Point, Q15, Q31, Rounding, fixed};
 
@@ -119,9 +119,20 @@ fn floats_and_other_ratios() {
     let v = Fixed::<Volt, One, f64>::bounded(-0.125);
     assert_eq!(format!("{v:#.2}"), "-0.12 V");
     assert_eq!(format!("{v:#}"), "-0.125 V");
-    // thirds: no finite decimal, a float without a precision, exactly rounded with one
+    // thirds: no finite decimal, a float after `≈` without a precision, exactly rounded with one
     let x = Fixed::<Ratio, Rational<1, 3>, i32>::new(2);
-    assert_eq!(format!("{x:#}"), format!("{}", 2.0f64 / 3.0));
+    assert_eq!(format!("{x:#}"), format!("≈{}", 2.0f64 / 3.0));
+    // the mark goes before the sign, inside the width
+    let down = Fixed::<Volt, Rational<1, 3>, i32>::new(-2);
+    assert_eq!(format!("{down:#}"), "≈-0.6666666666666666 V");
+    assert_eq!(format!("{x:+#}"), "≈+0.6666666666666666");
+    assert_eq!(format!("{x:>#22}"), "   ≈0.6666666666666666");
+    assert_eq!(format!("{x:#022}"), "≈0000.6666666666666666");
+    // thirds that do end carry no mark
+    assert_eq!(
+        format!("{:#}", Fixed::<Volt, Rational<1, 3>, i32>::new(6)),
+        "2 V"
+    );
     assert_eq!(format!("{x:#.4}"), "0.6667");
     assert_eq!(format!("{x:#.25}"), "0.6666666666666666666666667");
     let x = Fixed::<Ratio, Rational<1, 3>, i32>::new(-1);
@@ -160,7 +171,7 @@ fn polar_passes_the_precision_on() {
 /// itself, the scale's power of ten moved into the exponent; a scale that is no power of ten writes as `{:e}`.
 #[test]
 fn scientific_moves_only_the_exponent() {
-    type Kg = Fixed<exact_units::units::Gram, exact_units::prefix::Kilo, f64>;
+    type Kg = Fixed<exact_units::units::Gram, Kilo, f64>;
     for x in [
         8.682_817_001_404_815e-30,
         -1.0,
@@ -182,4 +193,24 @@ fn scientific_moves_only_the_exponent() {
     assert_eq!(format!("{t:e}"), format!("{:e} µs", i64::MIN));
     assert_eq!(format!("{t:#e}"), "-9.223372036854775808e12 s");
     assert_eq!(format!("{:#e}", Quarters::new(-6)), "-6e0·2⁻²");
+}
+
+/// A float in a power-of-ten scale keeps its shortest digits, only the point moves: they are its text, not marked.
+#[test]
+fn floats_move_the_point() {
+    let mv = |v: f64| format!("{:#}", Fixed::<Volt, Milli, f64>::bounded(v));
+    assert_eq!(mv(52.65), "0.05265 V");
+    assert_eq!(mv(-1250.0), "-1.25 V");
+    assert_eq!(mv(0.1), "0.0001 V");
+    assert_eq!(mv(1e6), "1000 V");
+    let kv = |v: f64| format!("{:#}", Fixed::<Volt, Kilo, f64>::bounded(v));
+    assert_eq!(kv(0.3), "300 V");
+    assert_eq!(kv(1.2345), "1234.5 V");
+    // a float times a binary scale is another float, exactly
+    let q15 = Fixed::<Volt, Pow2<-15>, f64>::bounded(16_384.0);
+    assert_eq!(format!("{q15:#}"), "0.5 V");
+    // times a third it is only near
+    let third = Fixed::<Volt, Rational<1, 3>, f64>::bounded(1.0);
+    assert_eq!(format!("{third:#}"), "≈0.3333333333333333 V");
+    assert_eq!(format!("{third:#.2}"), "0.33 V");
 }

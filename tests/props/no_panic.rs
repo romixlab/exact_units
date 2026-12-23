@@ -168,7 +168,11 @@ pub(crate) fn point_to<O, P: FixedScale, T: Int, O2, P2: FixedScale, T2: Int>(
 pub(crate) fn offset_add(a: Offset, b: Offset) {
     for o in [a, b] {
         let s = o.to_string();
-        assert_eq!(s.starts_with('-'), o.is_negative(), "{o:?} shows as {s}");
+        assert_eq!(
+            s.trim_start_matches('≈').starts_with('-'),
+            o.is_negative(),
+            "{o:?} shows as {s}"
+        );
         assert_eq!(o.to_f64() < 0.0, o.is_negative(), "{o:?}");
     }
     let got = a.checked_add(b);

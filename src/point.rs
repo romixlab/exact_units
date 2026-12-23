@@ -15,11 +15,11 @@
 //! optional modulus (a turn, for angles that wrap) and how it is shown (°C, °F). On the wire a point is exactly its
 //! number.
 
-use crate::fixed::Number;
+use crate::fixed::{Line, Number, Turn, round_div_i128};
 use crate::format::number::pad;
 use crate::{
-    Bounds, Fixed, FixedScale, Magnitude, MaybeNan, OutOfRange, Repr, Storage, Unbounded, Unit,
-    UnitExpr, Unlimited,
+    Bounds, Fixed, FixedScale, Magnitude, MaybeNan, OutOfRange, Repr, Rounding, Storage, Unbounded,
+    Unit, UnitExpr, Unlimited,
 };
 use core::cmp::Ordering;
 use core::fmt;
@@ -29,9 +29,9 @@ use core::marker::PhantomData;
 use shrink_wrap::prelude::*;
 
 pub use offset::Offset;
+pub(crate) use offset::gcd;
 
 mod offset;
-pub(crate) use offset::gcd;
 pub mod origins;
 mod scaled;
 #[cfg(all(test, feature = "std"))]
@@ -595,7 +595,7 @@ modulo_int! {
 
 /// `x` reduced into `[0, m)` for an unsigned `T`, `[-m/2, m - m/2)` for a signed one.
 #[inline(always)]
-fn canonical<T: Storage, W: Wide>(x: W, m: W) -> W {
+pub(crate) fn canonical<T: Storage, W: Wide>(x: W, m: W) -> W {
     let r = x.rem_euclid(m);
     if T::MIN_INT < 0 && r >= m.minus(m.half()) {
         r.minus(m)
@@ -605,7 +605,7 @@ fn canonical<T: Storage, W: Wide>(x: W, m: W) -> W {
 }
 
 /// `i32`, `i64` and `i128` for [canonical].
-trait Wide: Copy + PartialOrd {
+pub(crate) trait Wide: Copy + PartialOrd {
     fn rem_euclid(self, m: Self) -> Self;
     fn minus(self, rhs: Self) -> Self;
     fn half(self) -> Self;
@@ -859,12 +859,26 @@ impl<O: Origin<Unit = U>, U: Unit, P: FixedScale, T: Storage, B: Bounds<T>>
     Point<O, Fixed<U, P, T, B>>
 {
     /// The same point against the origin `O2` in steps `P2` stored as `T2`, if that is exact: `None` when it is not a
-    /// whole number of `P2` for an integer `T2`, or doesn't fit `T2`. A modulo `O2` reduces it into its period.
+    /// whole number of `P2` for an integer `T2`, not a float of a float `T2`, or doesn't fit `T2` (past a float's
+    /// largest value too: only ±∞ itself gives ±∞). A float on either side is worked exactly from its bits, as
+    /// [Fixed::to] does; [to_rounded](Self::to_rounded) takes the nearest value by a named rounding. A modulo `O2`
+    /// reduces it into its period; where the period has a π in it (a turn in radians), a point outside it has no exact
+    /// place and is `None` too.
+    ///
+    /// ```
+    /// use exact_units::{Fixed, Point, Rounding, origins::{AbsoluteZero, Celsius}, prefix::{Centi, One}, units::Kelvin};
+    ///
+    /// let t = Point::<Celsius, Fixed<Kelvin, Centi, i16>>::from_raw(2500);
+    /// assert_eq!(t.to::<Celsius, One, f64>().map(Point::raw), Some(25.0));
+    /// assert_eq!(t.to::<AbsoluteZero, One, f64>(), None); // 298.15 is no f64
+    /// let k = t.to_rounded::<AbsoluteZero, One, f64>(Rounding::NearestEven);
+    /// assert_eq!(k.map(Point::raw), Some(298.15)); // the nearest, by name
+    /// ```
     ///
     /// `O2` has the same unit and [Reference]: a conversion between gauge and absolute pressure doesn't compile
-    /// (use [against](Self::against)). The factor and offset are worked out at compile time, so it costs a multiply,
-    /// an add and a divide by constants (only the add between origins of the same steps: K to °C); a factor or offset
-    /// whose product doesn't fit 128 bits doesn't compile.
+    /// (use [against](Self::against)). The factor and offset are worked out at compile time, so between integers it
+    /// costs a multiply, an add and a divide by constants (only the add between origins of the same steps: K to °C);
+    /// a factor or offset whose product doesn't fit 128 bits doesn't compile, nor does a factor with a π in it.
     #[inline(always)]
     pub fn to<O2, P2, T2>(self) -> Option<Point<O2, Fixed<U, P2, T2>>>
     where
@@ -872,18 +886,81 @@ impl<O: Origin<Unit = U>, U: Unit, P: FixedScale, T: Storage, B: Bounds<T>>
         P2: FixedScale,
         T2: Storage,
     {
-        let map = const { Affine::of::<T, T2>(P::SCALE, O::OFFSET, P2::SCALE, O2::OFFSET) };
-        let y = match <O2::Modulus as Modulus>::MODULUS {
-            None => map.apply::<T, T2>(self.raw())?,
-            Some(_) => reduce::<O2::Modulus, P2, T2>(map.apply_repr(self.raw())?)?,
-        };
+        let map = const { PointMap::of::<T, T2>(P::SCALE, O::OFFSET, P2::SCALE, O2::OFFSET) };
+        let y = match map {
+            PointMap::Int(map) if <O2::Modulus as Modulus>::MODULUS.is_none() => {
+                map.apply::<T, T2>(self.raw())
+            }
+            PointMap::Int(map) => {
+                let m = const { modulus_steps::<O2::Modulus, P2, T2>() };
+                T2::from_int(canonical::<T2, i128>(map.apply_wide(self.raw())?, m))
+            }
+            PointMap::Float(line) => {
+                // between integers the period needs no common denominator with the factor
+                let turn = const {
+                    if T::IS_FLOAT || T2::IS_FLOAT {
+                        turn::<O, P, O2, P2, T2>()
+                    } else {
+                        None
+                    }
+                };
+                match turn {
+                    None => line.apply::<T2>(self.raw().to_repr(), None),
+                    Some(turn) => turn.apply::<T2>(self.raw().to_repr(), None),
+                }
+            }
+        }?;
         // a MaybeNan point may be NaN, and NaN is no point of a NaN-free one
+        Some(Point::new(Fixed::try_new(y).ok()?))
+    }
+
+    /// The same point against the origin `O2` in steps `P2` stored as `T2`, rounded once by `r` where [to](Self::to)
+    /// is `None` for want of an exact value: `None` only when it doesn't fit `T2`, past a float's largest finite
+    /// value too.
+    ///
+    /// A modulo `O2` reduces the exact value into its period first and rounds then, and a value that rounds up to the
+    /// period's end is its start: 359.99° to whole degrees is 0°.
+    ///
+    /// ```
+    /// use exact_units::{Fixed, Point, Rounding, origins::Angle, prefix::{Centi, One}, units::Degree};
+    ///
+    /// let a = Point::<Angle<Degree>, Fixed<Degree, Centi, u16>>::from_raw(35_999);
+    /// let deg = |r| a.to_rounded::<Angle<Degree>, One, u16>(r).map(Point::raw);
+    /// assert_eq!(deg(Rounding::Floor), Some(359));
+    /// assert_eq!(deg(Rounding::NearestEven), Some(0));
+    /// ```
+    ///
+    /// A factor that isn't a fraction of integers (a power of π, ln 2, ln 10, a half exponent) is allowed here, as in
+    /// [Fixed::to_rounded]: it is multiplied as its 64-bit fixed point, within 2⁻⁶⁴ of the factor. A period of
+    /// that kind (a turn in radians) counts by its top 127 bits, and a point 2⁶⁴ periods away or more is `None`.
+    pub fn to_rounded<O2, P2, T2>(self, r: Rounding) -> Option<Point<O2, Fixed<U, P2, T2>>>
+    where
+        O2: Origin<Unit = U, Reference = O::Reference>,
+        P2: FixedScale,
+        T2: Storage,
+    {
+        let whole = const {
+            let rational = P::SCALE.div(P2::SCALE).to_ratio().is_some();
+            if T::IS_FLOAT || T2::IS_FLOAT || !rational {
+                None
+            } else {
+                Affine::of::<T, T2>(line(P::SCALE, O::OFFSET, P2::SCALE, O2::OFFSET))
+            }
+        };
+        let x = self.raw().to_repr();
+        let y = match (const { turn::<O, P, O2, P2, T2>() }, whole) {
+            (Some(turn), _) => turn.apply::<T2>(x, Some(r)),
+            (None, Some(map)) => T2::from_int(map.apply_rounded(self.raw(), r)?),
+            (None, None) => {
+                const { line(P::SCALE, O::OFFSET, P2::SCALE, O2::OFFSET) }.apply::<T2>(x, Some(r))
+            }
+        }?;
         Some(Point::new(Fixed::try_new(y).ok()?))
     }
 
     /// This point measured against a zero only known at run time: `zero` is where `O`'s [Reference] lies in `O2`.
     /// Gauge pressure with the ambient pressure gives absolute pressure. `None` on overflow, when `O`'s offset isn't a
-    /// whole number of `P`, or outside `B2`.
+    /// whole number of `P` (not a float for a float `T`), or outside `B2`. A float storage adds by its own `+`.
     ///
     /// ```
     /// use exact_units::{Fixed, Point, origins::{Gauge, Vacuum}, prefix::Hecto, units::Pascal};
@@ -901,46 +978,50 @@ impl<O: Origin<Unit = U>, U: Unit, P: FixedScale, T: Storage, B: Bounds<T>>
         O2::Modulus: PointArith<P, T>,
         B2: Bounds<T>,
     {
-        let off = const { Affine::of::<T, T>(Magnitude::ONE, O::OFFSET, P::SCALE, Offset::ZERO) };
-        let v = off.apply::<T, T>(T::ZERO)?;
+        let off = const { line(Magnitude::ONE, O::OFFSET, P::SCALE, Offset::ZERO) };
+        let v = off.apply::<T>(Repr::Int(0), None)?;
         let v = self.raw().checked_add(v)?;
         let y = <O2::Modulus as PointArith<P, T>>::checked_add(zero.raw(), v)?;
         Fixed::try_new(y).ok().map(Point::new)
     }
 }
 
-/// `y` of a conversion reduced into the period of `M` in steps `P2`, into the range of `T2`.
-fn reduce<M: Modulus, P2: FixedScale, T2: Storage>(y: Repr) -> Option<T2> {
-    match y {
-        Repr::Int(x) => {
-            let m = const {
-                match M::MODULUS {
-                    Some(s) => match s.div(P2::SCALE).to_ratio() {
-                        #[expect(
-                            clippy::as_conversions,
-                            clippy::cast_possible_wrap,
-                            reason = "n is checked to be at most i128::MAX"
-                        )]
-                        Some((n, 1)) if n <= i128::MAX as u128 => n as i128,
-                        _ => panic!(
-                            "the period of a Modulo origin must be a whole number of the point's steps"
-                        ),
-                    },
-                    None => 0,
-                }
-            };
-            T2::from_int(canonical::<T2, i128>(x, m))
-        }
-        Repr::Float(x) => {
-            let m = const {
-                match M::MODULUS {
-                    Some(s) => s.div(P2::SCALE).to_f64(),
-                    None => 0.0,
-                }
-            };
-            T2::from_float(wrap_float(x, m))
-        }
+/// The period of `M` as a whole number of steps `P2`, for an integer `T2`; 0 for a [Linear] origin or a float one.
+#[expect(
+    clippy::panic,
+    reason = "a compile error in const code: an integer point counts whole steps of its period"
+)]
+#[expect(
+    clippy::as_conversions,
+    clippy::cast_possible_wrap,
+    reason = "const fn: From is not const on stable; n is checked to be at most i128::MAX"
+)]
+const fn modulus_steps<M: Modulus, P2: FixedScale, T2: Storage>() -> i128 {
+    match M::MODULUS {
+        Some(s) if !T2::IS_FLOAT => match s.div(P2::SCALE).to_ratio() {
+            Some((n, 1)) if n <= i128::MAX as u128 => n as i128,
+            _ => {
+                panic!("the period of a Modulo origin must be a whole number of the point's steps")
+            }
+        },
+        _ => 0,
     }
+}
+
+/// From `x` steps of `step1` above `off1` to steps of `step2` above `off2`: `y · step2 + off2 = x · step1 + off1`.
+const fn line(step1: Magnitude, off1: Offset, step2: Magnitude, off2: Offset) -> Line {
+    Line::of(step1.div(step2), off1.sub(off2).mul(step2.recip()))
+}
+
+/// The [line] from `O` in `P` to `O2` in `P2`, reduced into the period of `O2`: `None` for a [Linear] one.
+const fn turn<O: Origin, P: FixedScale, O2: Origin, P2: FixedScale, T2: Storage>() -> Option<Turn> {
+    let m = match <O2::Modulus as Modulus>::MODULUS {
+        Some(m) => m.div(P2::SCALE),
+        None => return None,
+    };
+    let _ = modulus_steps::<O2::Modulus, P2, T2>();
+    let line = line(P::SCALE, O::OFFSET, P2::SCALE, O2::OFFSET);
+    Some(Turn::of(line, m))
 }
 
 impl<O, U, P, T, B> Point<O, Fixed<U, P, T, B>>
@@ -1179,7 +1260,45 @@ mod arith {
     }
 }
 
-/// `y = (x · num + add) / den`, the factor and offset between two origins and steps, worked out at compile time.
+/// How [Point::to] works: in the integers' own arithmetic, or exactly from a float's bits.
+#[derive(Copy, Clone)]
+enum PointMap {
+    Int(Affine),
+    Float(Line),
+}
+
+impl PointMap {
+    /// From `x` steps of `step1` above `off1` to steps of `step2` above `off2`, exactly: a compile error for a factor
+    /// that isn't a fraction of integers.
+    #[expect(
+        clippy::panic,
+        reason = "a compile error in const code (a panic at run time), as documented: no value but 0 converts exactly"
+    )]
+    const fn of<T: Storage, T2: Storage>(
+        step1: Magnitude,
+        off1: Offset,
+        step2: Magnitude,
+        off2: Offset,
+    ) -> Self {
+        assert!(
+            step1.div(step2).to_ratio().is_some(),
+            "a Point converts exactly by a fraction of integers only: this factor has a power of π, ln 2 or ln 10 or \
+             a half exponent (round with to_rounded)"
+        );
+        let line = line(step1, off1, step2, off2);
+        if T::IS_FLOAT || T2::IS_FLOAT {
+            return PointMap::Float(line);
+        }
+        match Affine::of::<T, T2>(line) {
+            Some(a) => PointMap::Int(a),
+            None => panic!(
+                "the factor between these origins doesn't fit the widened multiply (128 bits)"
+            ),
+        }
+    }
+}
+
+/// `y = (x · num + add) / den` between two integer storages, the factor and offset worked out at compile time.
 #[derive(Copy, Clone)]
 struct Affine {
     num: i128,
@@ -1191,120 +1310,46 @@ struct Affine {
     den64: i64,
     /// In 64 bits: both storages of up to 32 bits and `|x · num| + |add|` fits `i64`.
     narrow: bool,
-    float: bool,
-    num_f: f64,
-    add_f: f64,
-    den_f: f64,
 }
 
 impl Affine {
-    /// From `x` steps of `step1` above `off1` to steps of `step2` above `off2`: `y · step2 + off2 = x · step1 + off1`.
+    /// `None` where `|x · num| + |add|` is past `i128` for an `x` of `T`.
     #[expect(
         clippy::as_conversions,
         reason = "const fn: From is not const on stable"
     )]
-    #[expect(
-        clippy::panic,
-        reason = "a compile error in const code (a panic at run time), as documented: a conversion between points that does not fit its widened arithmetic"
-    )]
-    const fn of<T: Storage, T2: Storage>(
-        step1: Magnitude,
-        off1: Offset,
-        step2: Magnitude,
-        off2: Offset,
-    ) -> Self {
-        let float = T::IS_FLOAT || T2::IS_FLOAT;
-        let factor = step1.div(step2);
-        let shift = off1.sub(off2).mul(step2.recip());
-        let (an, ad) = match factor.to_ratio() {
-            Some(r) => r,
-            None if float => (1, 1),
-            None => panic!(
-                "an integer Point converts by a fraction of integers only: this factor has a power of π, ln 2 or \
-                 ln 10 or a half exponent (convert through a float storage)"
-            ),
-        };
-        let Some((bn, bd)) = shift.to_ratio() else {
-            panic!("the offset between these origins is not a fraction of integers")
-        };
-        let (Some(num), Some(add), Some(den)) = (mul_i(an, bd), mul_s(bn, ad), mul_i(ad, bd))
-        else {
-            panic!("the factor and offset between these origins don't fit 128 bits")
-        };
-        let g = gcd(
-            gcd(num.unsigned_abs(), add.unsigned_abs()),
-            den.unsigned_abs(),
-        );
-        #[expect(
-            clippy::cast_possible_wrap,
-            reason = "g divides den, which is in 1..=i128::MAX"
-        )]
-        #[expect(
-            clippy::arithmetic_side_effects,
-            reason = "g ≥ 1 divides den, which is in 1..=i128::MAX: no division by 0, and g as i128 is positive"
-        )]
-        let (num, add, den) = (num / g as i128, add / g as i128, den / g as i128);
+    const fn of<T: Storage, T2: Storage>(line: Line) -> Option<Self> {
+        let Line { num, add, den, .. } = line;
         let max_abs = if T::MAX_INT.unsigned_abs() > T::MIN_INT.unsigned_abs() {
             T::MAX_INT.unsigned_abs()
         } else {
             T::MIN_INT.unsigned_abs()
         };
-        let mut narrow = false;
-        if !float {
-            let Some(top) = max_abs.checked_mul(num.unsigned_abs()) else {
-                panic!(
-                    "the factor between these origins doesn't fit the widened multiply (128 bits)"
-                )
-            };
-            let Some(top) = top.checked_add(add.unsigned_abs()) else {
-                panic!(
-                    "the factor between these origins doesn't fit the widened multiply (128 bits)"
-                )
-            };
-            assert!(
-                top <= i128::MAX as u128,
-                "the factor between these origins doesn't fit the widened multiply (128 bits)"
-            );
-            // a den past i64 divides only in 128 bits
-            narrow = T::BITS <= 32
-                && T2::BITS <= 32
-                && top <= i64::MAX as u128
-                && den <= i64::MAX as i128;
-        }
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "the float forms are approximations by design, f64 holds 53 bits"
-        )]
-        let (num_f, den_f) = match factor.to_ratio() {
-            Some(_) => (num as f64, den as f64),
-            None => (factor.to_f64(), 1.0),
+        let Some(top) = max_abs.checked_mul(num.unsigned_abs()) else {
+            return None;
+        };
+        let top = match top.checked_add(add.unsigned_abs()) {
+            Some(top) if top <= i128::MAX as u128 => top,
+            _ => return None,
         };
         #[expect(
             clippy::cast_possible_truncation,
-            reason = "used on the narrow path only, where |num|, |add| and den fit i64 (checked above)"
+            reason = "used on the narrow path only, where |num|, |add| and den fit i64"
         )]
         let (num64, add64, den64) = (num as i64, add as i64, den as i64);
-        Affine {
+        Some(Affine {
             num,
             add,
             den,
             num64,
             add64,
             den64,
-            narrow,
-            float,
-            num_f,
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "the float form is an approximation by design, f64 holds 53 bits"
-            )]
-            add_f: if factor.is_rational() {
-                add as f64
-            } else {
-                shift.to_f64()
-            },
-            den_f,
-        }
+            // a den past i64 divides only in 128 bits
+            narrow: T::BITS <= 32
+                && T2::BITS <= 32
+                && top <= i64::MAX as u128
+                && den <= i64::MAX as i128,
+        })
     }
 
     /// `y` before it is fitted into a storage: what a modulo origin reduces first.
@@ -1313,109 +1358,57 @@ impl Affine {
         clippy::arithmetic_side_effects,
         reason = "|x · num| + |add| ≤ i128::MAX for every x of T, checked in of(); den ≥ 1"
     )]
-    fn apply_repr<T: Storage>(self, x: T) -> Option<Repr> {
-        let x = x.to_repr();
-        if self.float {
-            #[expect(
-                clippy::as_conversions,
-                clippy::cast_precision_loss,
-                reason = "the float path rounds by design, f64 holds 53 bits (no From)"
-            )]
-            let x = match x {
-                Repr::Int(i) => i as f64,
-                Repr::Float(f) => f,
-            };
-            return Some(Repr::Float((x * self.num_f + self.add_f) / self.den_f));
-        }
-        let Repr::Int(x) = x else {
+    fn apply_wide<T: Storage>(self, x: T) -> Option<i128> {
+        let Repr::Int(x) = x.to_repr() else {
             return None;
         };
-        let y = x * self.num + self.add;
-        if self.den != 1 && y % self.den != 0 {
-            return None;
+        let mut y = x * self.num + self.add;
+        if self.den != 1 {
+            if y % self.den != 0 {
+                return None;
+            }
+            y /= self.den;
         }
-        Some(Repr::Int(y / self.den))
+        Some(y)
+    }
+
+    /// `y` rounded by `r`.
+    #[expect(
+        clippy::arithmetic_side_effects,
+        reason = "|x · num| + |add| ≤ i128::MAX for every x of T, checked in of()"
+    )]
+    fn apply_rounded<T: Storage>(self, x: T, r: Rounding) -> Option<i128> {
+        let Repr::Int(x) = x.to_repr() else {
+            return None;
+        };
+        Some(round_div_i128(x * self.num + self.add, self.den, r))
     }
 
     #[inline(always)]
     #[expect(
         clippy::arithmetic_side_effects,
-        reason = "|x · num| + |add| fits i128 for every x of T, and i64 on the narrow path, both checked in of(); \
-                  den ≥ 1"
+        reason = "|x · num| + |add| fits i64 on the narrow path, checked in of(); den ≥ 1"
     )]
     fn apply<T: Storage, T2: Storage>(self, x: T) -> Option<T2> {
-        if self.float {
-            #[expect(
-                clippy::as_conversions,
-                clippy::cast_precision_loss,
-                reason = "the float path rounds by design, f64 holds 53 bits (no From)"
-            )]
-            let x = match x.to_repr() {
-                Repr::Int(i) => i as f64,
-                Repr::Float(f) => f,
-            };
-            return T2::from_float((x * self.num_f + self.add_f) / self.den_f);
+        if !self.narrow {
+            return T2::from_int(self.apply_wide(x)?);
         }
-        if self.narrow {
-            let mut y = x.to_i64();
-            if self.num != 1 {
-                y *= self.num64;
-            }
-            if self.add != 0 {
-                y += self.add64;
-            }
-            if self.den != 1 {
-                let den = self.den64;
-                if y % den != 0 {
-                    return None;
-                }
-                y /= den;
-            }
-            T2::from_i64(y)
-        } else {
-            let Repr::Int(x) = x.to_repr() else {
+        let mut y = x.to_i64();
+        if self.num != 1 {
+            y *= self.num64;
+        }
+        if self.add != 0 {
+            y += self.add64;
+        }
+        if self.den != 1 {
+            let den = self.den64;
+            if y % den != 0 {
                 return None;
-            };
-            let mut y = x * self.num + self.add;
-            if self.den != 1 {
-                if y % self.den != 0 {
-                    return None;
-                }
-                y /= self.den;
             }
-            T2::from_int(y)
+            y /= den;
         }
+        T2::from_i64(y)
     }
-}
-
-#[expect(
-    clippy::cast_possible_wrap,
-    reason = "p is checked to be at most i128::MAX"
-)]
-#[expect(
-    clippy::as_conversions,
-    reason = "const fn: From is not const on stable"
-)]
-const fn mul_i(a: u128, b: u128) -> Option<i128> {
-    match a.checked_mul(b) {
-        Some(p) if p <= i128::MAX as u128 => Some(p as i128),
-        _ => None,
-    }
-}
-
-#[expect(
-    clippy::cast_possible_wrap,
-    reason = "b is checked to be at most i128::MAX"
-)]
-#[expect(
-    clippy::as_conversions,
-    reason = "const fn: From is not const on stable"
-)]
-const fn mul_s(a: i128, b: u128) -> Option<i128> {
-    if b > i128::MAX as u128 {
-        return None;
-    }
-    a.checked_mul(b as i128)
 }
 
 /// `n / d` without a common factor, to write as a decimal: exactly when `d` has no prime but 2 and 5.
@@ -1435,36 +1428,44 @@ pub(crate) fn ratio(n: i128, d: i128) -> Number {
 /// `n / d` as [ratio] writes it, with its sign.
 pub(crate) fn write_ratio(n: i128, d: i128, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     let x = ratio(n, d);
+    f.write_str(x.mark(None))?;
     if x.is_negative() {
         f.write_str("-")?;
     }
     x.write_abs(None, f)
 }
 
-/// The number on the origin's own scale with its symbol: `25.5 °C`, `98 °F`, exact where the steps are decimal. A
-/// precision rounds the number as [Fixed]'s `{:#}` does (`{:.1}`); width, fill and alignment take the symbol in.
+/// The number on the origin's own scale with its symbol: `25.5 °C`, `98 °F`, exact where the steps are decimal, else
+/// marked `≈`. A precision rounds the number as [Fixed]'s `{:#}` does (`{:.1}`); width, fill and alignment take
+/// the symbol in.
 impl<O: Origin<Unit = U>, U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> fmt::Display
     for Point<O, Fixed<U, P, T, B>>
 {
-    #[expect(
-        clippy::as_conversions,
-        clippy::cast_precision_loss,
-        reason = "the float is the approximation shown where the ratio doesn't fit (no From)"
-    )]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let map = const { Affine::of::<T, f64>(P::SCALE, O::OFFSET, O::STEP, O::SHOWN) };
-        let x = match self.raw().to_repr() {
-            Repr::Int(x) if P::SCALE.div(O::STEP).is_rational() => {
-                match x.checked_mul(map.num).and_then(|y| y.checked_add(map.add)) {
-                    Some(y) => ratio(y, map.den),
-                    None => Number::Float((x as f64 * map.num_f + map.add_f) / map.den_f),
-                }
-            }
-            Repr::Int(x) => Number::Float((x as f64 * map.num_f + map.add_f) / map.den_f),
-            Repr::Float(x) => Number::Float((x * map.num_f + map.add_f) / map.den_f),
+        let map = const { line(P::SCALE, O::OFFSET, O::STEP, O::SHOWN) };
+        let v = self.raw().to_repr();
+        let scale = P::SCALE.div(O::STEP);
+        let x = if map.add == 0 {
+            Number::of(self.raw(), scale)
+        } else {
+            let exact = match v {
+                Repr::Int(x) if scale.is_rational() => x
+                    .checked_mul(map.num)
+                    .and_then(|y| y.checked_add(map.add))
+                    .map(|y| ratio(y, map.den)),
+                Repr::Float(_) if scale.is_rational() => map.apply(v, None).map(Number::Float),
+                _ => None,
+            };
+            exact.unwrap_or_else(|| {
+                let past = match v {
+                    Repr::Float(x) if x < 0.0 => f64::NEG_INFINITY,
+                    _ => f64::INFINITY,
+                };
+                Number::Near(map.apply(v, Some(Rounding::NearestEven)).unwrap_or(past))
+            })
         };
         let prec = f.precision();
-        pad(f, x.is_negative(), |f| {
+        pad(f, x.mark(prec), x.is_negative(), |f| {
             x.write_abs(prec, f)?;
             if !O::SYMBOL.is_empty() {
                 write!(f, " {}", O::SYMBOL)?;

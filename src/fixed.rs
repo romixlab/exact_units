@@ -30,11 +30,9 @@ pub mod prefix;
 mod product;
 pub(crate) use product::{Requant, check as check_product};
 mod exact_float;
-pub(crate) use exact_float::Factor;
-#[cfg(any(feature = "std", feature = "libm"))]
-pub(crate) use exact_float::convert_exact;
 #[cfg(feature = "levels")]
 pub(crate) use exact_float::times as times_exact;
+pub(crate) use exact_float::{Factor, Line, Turn, convert, convert_exact};
 mod rounding;
 pub(crate) mod runtime;
 pub(crate) use rounding::{div_i128 as round_div_i128, nearest_entry, settle as settle_i128};
@@ -1592,7 +1590,7 @@ impl Conversion {
     #[inline(always)]
     fn apply_rounded<T: Storage, T2: Storage>(self, x: T, r: Rounding, o: Overflow) -> Option<T2> {
         if self.float {
-            return exact_float::convert(x.to_repr(), self.factor(), Some(r), o);
+            return convert(x.to_repr(), self.factor(), Some(r), o);
         }
         if let Some((m, shift)) = self.fixed_point {
             if !self.wide {
@@ -1655,7 +1653,7 @@ impl Conversion {
     )]
     fn apply<T: Storage, T2: Storage>(self, x: T) -> Option<T2> {
         if self.float {
-            return exact_float::convert(x.to_repr(), self.factor(), None, Overflow::Checked);
+            return convert(x.to_repr(), self.factor(), None, Overflow::Checked);
         }
         if self.num == 1 {
             // a division only: in T's own width
@@ -1703,7 +1701,7 @@ pub(crate) fn scale_by<T: Storage>(x: T, num: u64, den: u64, r: Option<Rounding>
         den: u128::from(den),
         shift: 0,
     };
-    exact_float::convert(x.to_repr(), f, r, Overflow::Checked)
+    convert(x.to_repr(), f, r, Overflow::Checked)
 }
 
 /// `x` in `T`: exactly, else `None`, for `r` `None`; else rounded once by `r`, `None` past `T`. The result of a
@@ -1726,7 +1724,7 @@ pub(crate) fn from_fraction<T: Storage>(x: crate::Fraction, r: Option<Rounding>)
         den: x.denom()?,
         shift: 0,
     };
-    exact_float::convert(Repr::Int(n), f, r, Overflow::Checked)
+    convert(Repr::Int(n), f, r, Overflow::Checked)
 }
 
 /// `x · scale` in `T`, if it is exact: `None` when not whole for an integer `T` or not a float of a float `T`, out of
@@ -1737,7 +1735,7 @@ fn rescale<T: Storage>(x: Repr, scale: Magnitude) -> Option<T> {
         x => {
             let (num, den) = scale.to_ratio()?;
             let f = Factor { num, den, shift: 0 };
-            exact_float::convert(x, f, None, Overflow::Checked)
+            convert(x, f, None, Overflow::Checked)
         }
     }
 }
@@ -1750,11 +1748,13 @@ fn rescale<T: Storage>(x: Repr, scale: Magnitude) -> Option<T> {
 /// `-0.5 g_n`, never `5 mmin` or `-5 dg_n`).
 ///
 /// `{:#}` writes the value in the unit itself, `0.0015 s`: exactly where the steps are a fraction of integers whose
-/// decimal ends (powers of ten, Q formats and binary angles, `1/65535` not), as a float otherwise. A dimensionless
-/// value is the number alone: a [Q15](crate::Q15) of 0.8 is `0.8` (`0.79998779296875` exactly, as it is stored).
-/// It takes the formatter's flags: a precision rounds to that many digits, to the nearest and a tie to even (like
-/// Rust's float formatting and [Rounding::NearestEven]), so `{:#.3}` of that Q15 is `0.800`; width, fill, alignment,
-/// `+` and `0` apply to the whole field with the unit (`{:#10.2}` of 1500 mV is `    1.50 V`).
+/// decimal ends (powers of ten, Q formats and binary angles, `1/65535` not), else as a float near it after a `≈`:
+/// `≈0.3333333333333333 V`. A float storage's shortest digits keep their value under a power of ten: 52.65 mV is
+/// `0.05265 V`. A dimensionless value is the number alone: a [Q15](crate::Q15) of 0.8 is `0.8` (`0.79998779296875`
+/// exactly, as it is stored). It takes the formatter's flags: a precision rounds to that many digits, to the nearest
+/// and a tie to even (like Rust's float formatting and [Rounding::NearestEven]), so `{:#.3}` of that Q15 is `0.800`,
+/// without `≈`, as the precision names the rounding; width, fill, alignment, `+` and `0` apply to the whole field with
+/// the unit (`{:#10.2}` of 1500 mV is `    1.50 V`).
 impl<U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> fmt::Display for Fixed<U, P, T, B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if f.alternate() || !writes_prefix::<P>(U::EXPR) {
@@ -1854,7 +1854,7 @@ pub(crate) fn write_in_unit<U: Unit, P: FixedScale, T: Storage>(
 ) -> fmt::Result {
     let x = Number::of(v, P::SCALE);
     let prec = f.precision();
-    pad(f, x.is_negative(), |f| {
+    pad(f, x.mark(prec), x.is_negative(), |f| {
         x.write_abs(prec, f)?;
         write_unit(Prefix::Unit, &U::EXPR, f)
     })
@@ -1974,6 +1974,7 @@ pub(crate) fn write_range<T: Storage, B: Bounds<T>>(
         None => x.fmt_number(f),
         Some(scale) => {
             let x = Number::of(x, scale);
+            f.write_str(x.mark(None))?;
             f.write_str(if x.is_negative() { "-" } else { "" })?;
             x.write_abs(None, f)
         }

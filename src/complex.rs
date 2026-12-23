@@ -912,8 +912,9 @@ mod arith {
     float_div!(f32 f64);
 }
 
-/// `3+4j Ω`, `3-4j mΩ`; with `{:#}` both parts in the unit itself, `0.05+0.025j Ω`, as [Fixed]'s `{:#}` writes
-/// them: a precision for each part (`{:#.2}` is `0.05+0.02j Ω`), width, fill and alignment for the whole field.
+/// `3+4j Ω`, `3-4j mΩ`; with `{:#}` both parts in the unit itself, `0.05+0.025j Ω`, as [Fixed]'s `{:#}` writes them
+/// (`≈` before both where either is only near its value): a precision for each part (`{:#.2}` is `0.05+0.02j Ω`),
+/// width, fill and alignment for the whole field.
 impl<U: Unit, P: FixedScale, T: ComplexStorage, B: Unlimited<T>> fmt::Display
     for Complex<U, P, T, B>
 {
@@ -921,7 +922,11 @@ impl<U: Unit, P: FixedScale, T: ComplexStorage, B: Unlimited<T>> fmt::Display
         if f.alternate() || !writes_prefix::<P>(U::EXPR) {
             let (re, im) = (Number::of(self.re, P::SCALE), Number::of(self.im, P::SCALE));
             let prec = f.precision();
-            return pad(f, re.is_negative(), |f| {
+            let mark = match re.mark(prec) {
+                "" => im.mark(prec),
+                mark => mark,
+            };
+            return pad(f, mark, re.is_negative(), |f| {
                 re.write_abs(prec, f)?;
                 f.write_str(if im.is_negative() { "-" } else { "+" })?;
                 im.write_abs(prec, f)?;

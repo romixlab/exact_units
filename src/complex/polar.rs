@@ -107,7 +107,7 @@ where
         if f.alternate() {
             // the precision for both, the width for the whole
             let prec = f.precision();
-            pad(f, false, |f| match prec {
+            pad(f, "", false, |f| match prec {
                 Some(p) => write!(f, "{:#.p$} ∠ {:#.p$}", self.abs, self.arg),
                 None => write!(f, "{:#} ∠ {:#}", self.abs, self.arg),
             })

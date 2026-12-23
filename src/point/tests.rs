@@ -1,12 +1,12 @@
 use crate::prefix::*;
-use crate::{Fixed, Magnitude, Offset, Origin, Point};
+use crate::{Fixed, Magnitude, Offset, Origin, Point, Rounding};
 
 #[test]
 fn offsets() {
     assert_eq!(Offset::decimal(27315, -2).to_ratio(), Some((5463, 20)));
     assert_eq!(Offset::decimal(27315, -2).to_string(), "273.15");
     assert_eq!(Offset::int(-40).to_string(), "-40");
-    assert_eq!(Offset::ratio(45967, 180).to_string(), "255.37222222222223");
+    assert_eq!(Offset::ratio(45967, 180).to_string(), "≈255.37222222222223");
     assert_eq!(Offset::ratio(0, 7), Offset::ZERO);
     assert_eq!(Offset::int(3).sub(Offset::int(3)), Offset::ZERO);
     assert!(!Offset::int(3).sub(Offset::int(3)).is_negative());
@@ -184,7 +184,13 @@ mod thermal {
         // to a float and back
         let f = t.to::<Celsius, One, f32>().unwrap();
         assert_eq!(f.raw(), 25.0);
-        assert_eq!(f.to::<AbsoluteZero, One, f64>().unwrap().raw(), 298.15);
+        // 298.15 is no f64: refused exactly, the nearest by name
+        assert_eq!(f.to::<AbsoluteZero, One, f64>(), None);
+        assert_eq!(
+            f.to_rounded::<AbsoluteZero, One, f64>(Rounding::NearestEven)
+                .map(Point::raw),
+            Some(298.15)
+        );
         // a float to an integer only when whole: 298.15 isn't exactly a float, 300.5 is
         assert_eq!(
             Point::<AbsoluteZero, Fixed<Kelvin, One, f64>>::bounded(300.5)
@@ -307,8 +313,8 @@ mod thermal {
         );
         assert_eq!(Lsm::from_raw(1).to::<Celsius, Centi, i16>(), None);
         assert_eq!(
-            Lsm::from_raw(1).to::<Celsius, One, f32>().map(Point::raw),
-            Some(25.003_906)
+            Lsm::from_raw(1).to::<Celsius, One, f64>().map(Point::raw),
+            Some(25.003_906_25)
         );
         assert_eq!(Lsm6dsTemp::OFFSET, Offset::decimal(29815, -2));
 
@@ -425,7 +431,7 @@ mod angle {
     use super::*;
     use crate::origins::Angle;
     use crate::units::{Degree, Radian, Turn};
-    use crate::{Bam16, Bam32, Linear, Modulo};
+    use crate::{Bam16, Bam32, Linear, MaybeNan, Modulo};
 
     type Heading = Point<Angle<Turn>, Bam16>;
     type CentiDeg = Point<Angle<Degree>, Fixed<Degree, Centi, u16>>;
@@ -518,27 +524,35 @@ mod angle {
         use core::f64::consts::{FRAC_PI_2, PI};
         type Rad = Point<Bearing, Fixed<Radian, One, f64>>;
         type Deg = Point<Bearing, Fixed<Radian, DegStep, f64>>;
-        let rad = |d: f64| Deg::bounded(d).to::<Bearing, One, f64>().map(Point::raw);
+        let near = Rounding::NearestEven;
+        let rad = |d: f64| {
+            Deg::bounded(d)
+                .to_rounded::<Bearing, One, f64>(near)
+                .map(Point::raw)
+        };
         assert_eq!(rad(0.0), Some(0.0));
-        assert!((rad(180.0).unwrap() - PI).abs() < 1e-12);
-        assert!((rad(90.0).unwrap() - FRAC_PI_2).abs() < 1e-12);
-        assert!((rad(-90.0).unwrap() + FRAC_PI_2).abs() < 1e-12);
+        assert_eq!(rad(180.0), Some(PI));
+        assert_eq!(rad(90.0), Some(FRAC_PI_2));
+        assert_eq!(rad(-90.0), Some(-FRAC_PI_2));
         // back: radians to steps of a degree
         let deg = |r: f64| {
             Rad::bounded(r)
-                .to::<Bearing, DegStep, f64>()
+                .to_rounded::<Bearing, DegStep, f64>(near)
                 .map(Point::raw)
         };
-        assert!((deg(PI).unwrap() - 180.0).abs() < 1e-9);
-        assert!((deg(-FRAC_PI_2).unwrap() + 90.0).abs() < 1e-9);
+        assert_eq!(deg(PI), Some(180.0));
+        assert_eq!(deg(-FRAC_PI_2), Some(-90.0));
         assert_eq!(deg(0.0), Some(0.0));
-        // an integer storage can't cross the factor with π: a float one can, from integers too
+        // from integers and into them too
         type IntDeg = Point<Bearing, Fixed<Radian, DegStep, i32>>;
         let r = IntDeg::from_raw(180)
-            .to::<Bearing, One, f64>()
-            .map(Point::raw)
-            .unwrap();
-        assert!((r - PI).abs() < 1e-12);
+            .to_rounded::<Bearing, One, f64>(near)
+            .map(Point::raw);
+        assert_eq!(r, Some(PI));
+        let r = IntDeg::from_raw(180)
+            .to_rounded::<Bearing, Milli, i16>(near)
+            .map(Point::raw);
+        assert_eq!(r, Some(3142));
     }
 
     #[test]
@@ -554,6 +568,42 @@ mod angle {
         assert_eq!(same(359.5), Some(359.5));
         assert_eq!(same(-360.0).map(|x| x == 0.0), Some(true));
         assert_eq!(same(450.0), Some(90.0));
+        // 360 - 1e-300 is no f64: refused, or rounded to the period's end, which is its start
+        assert_eq!(same(-1e-300), None);
+        let near = |r| {
+            Deg::bounded(-1e-300)
+                .to_rounded::<Angle<Degree>, One, f64>(r)
+                .map(Point::raw)
+        };
+        assert_eq!(near(Rounding::NearestEven), Some(0.0));
+        assert_eq!(near(Rounding::Floor), Some(360f64.next_down()));
+        // a signed integer counts from half a turn below 0, from a float too
+        assert_eq!(
+            Deg::bounded(270.0)
+                .to::<Angle<Degree>, One, i16>()
+                .map(Point::raw),
+            Some(-90)
+        );
+        assert_eq!(Deg::bounded(270.5).to::<Angle<Degree>, One, i16>(), None);
+    }
+
+    /// Past f32's largest value there is no point, not infinity; NaN and ±∞ have no place in a period.
+    #[test]
+    fn floats_past_the_range_and_not_numbers() {
+        type Wide = Point<Bearing, Fixed<Radian, One, f64, MaybeNan>>;
+        let near = Rounding::NearestEven;
+        let far = Wide::from_raw(1e39);
+        assert_eq!(far.to::<Bearing, One, f32>(), None);
+        assert_eq!(far.to_rounded::<Bearing, One, f32>(near), None);
+        for x in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let x = Wide::from_raw(x);
+            // no overflow made it: what isn't finite stays as it is where the storage may hold it
+            let kept = x.to::<Bearing, One, f64>().map(Point::raw);
+            assert_eq!(kept, Some(x.raw()).filter(|x| !x.is_nan()));
+            assert_eq!(x.to::<Angle<Radian>, One, f64>(), None);
+            assert_eq!(x.to_rounded::<Bearing, One, i32>(near), None);
+            assert_eq!(x.to_rounded::<Angle<Radian>, One, f64>(near), None);
+        }
     }
 
     crate::origin! {
@@ -673,9 +723,9 @@ fn display_where_the_ratio_does_not_fit() {
         UnixNanos::<u64>::from_raw(u64::MAX).to_string(),
         "18446744073.709551615 s UTC"
     );
-    // an integer storage over an irrational step: the nearest float
+    // an integer storage over an irrational step: a float near it, marked
     type P = Point<Angle<Radian>, Fixed<Radian, angle::DegStep, i16>>;
-    assert_eq!(P::from_raw(90).to_string(), "1.5707963267948966 rad");
-    assert_eq!(P::from_raw(-90).to_string(), "-1.5707963267948966 rad");
+    assert_eq!(P::from_raw(90).to_string(), "≈1.5707963267948966 rad");
+    assert_eq!(P::from_raw(-90).to_string(), "≈-1.5707963267948966 rad");
     assert_eq!(P::from_raw(0).to_string(), "0 rad");
 }

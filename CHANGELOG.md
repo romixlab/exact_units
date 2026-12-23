@@ -2,11 +2,20 @@
 
 ### ⚠️ Breaking
 
+- `Point::to` with a float is exact or `None`; a factor with π no longer compiles there: use `to_rounded` (PT-13).
 - `from_db`, `from_np` and `to_gain` into an integer give the exact gain or `None`, never a whole `f64` (LVL-20).
+- `{:#}` and a point's text start with `≈` where the digits are only near the value (IO-26).
+- `serde::with_unit` takes digits near a value only after `≈`, and refuses text that would not read back (IO-26).
+
+### 🚀 Features
+
+- `Point::to_rounded` converts between origins with one named rounding, from and into any storage (PT-13).
 
 ### 🐛 Fixes
 
+- A float angle into a signed integer counts from half a turn below 0: 270° is −90 (PT-13).
 - A gain or an apparent power past the largest float is `None`, never infinite (LVL-20).
+- Scaled floats keep their shortest digits in text: 52.65 mV is `0.05265 V` and reads back (IO-26).
 - `Complex::apparent` of floats is right where `|S|²` is past the float's range (LVL-20).
 
 ## [0.2.0] - 2026-12-23

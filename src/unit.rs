@@ -678,7 +678,8 @@ impl UnitExpr {
         }
     }
 
-    /// The factor to coherent SI of the whole expression, as a float: [magnitude](Self::magnitude) is the exact one.
+    /// The factor to coherent SI of the whole expression, rounded to a float: [magnitude](Self::magnitude) is the exact
+    /// one.
     ///
     /// # Panics
     ///
