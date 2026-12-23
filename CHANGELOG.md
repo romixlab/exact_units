@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 ### ⚠️ Breaking
 
 - `format::Value::Float` holds a `format::Float`, an `f32` or an `f64`; `Value::from` takes either as before (IO-20).
