@@ -84,8 +84,8 @@ lint:
 api-check:
     ww api check . --require-current
 
-# The files of a new version, written by `perch release` after its bump: the API snapshot that readers of stored types
-# look its definitions up in by version
+# Readers of stored types look its definitions up by version, in the API snapshot `perch release` has this write
+# The files of a new version: its API snapshot
 release-files:
     ww api save .
 
