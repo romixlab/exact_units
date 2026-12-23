@@ -256,7 +256,7 @@ use exact_units::units::Second;
 use exact_units::Unit;
 
 // known to 1 µs, with room for "1 200" from the start
-const DURATION: Field = Field::live(Decimals::Step { step: -6, most: 3 })
+const DURATION: Field = Field::live(Decimals::DownTo { step: -6, most: 3 })
     .sign(SignPlace::WhenNegative)
     .room(5);
 let mut held = Held::new();
@@ -268,7 +268,7 @@ assert_eq!(text(0.8e-3), "0.800 ms");
 assert_eq!(text(0.799e-3), "\u{2007}\u{2009}799 µs");
 ```
 
-`Decimals` says how many digits follow the point: a `Fixed` number, a `Step` that the source can tell apart (none in µs and three in ms, above), or a number of `Significant` digits at the larger end of the range.
+`Decimals` says how many digits follow the point: a number of `Places`, `DownTo` a step that the source can tell apart (none in µs and three in ms, above), or a number of `Significant` digits at the larger end of the range.
 
 ### No value
 
@@ -283,7 +283,7 @@ use exact_units::format::{Decimals, Field, Held};
 use exact_units::units::Volt;
 use exact_units::{Prefix, Unit};
 
-let cell = Field::still(Decimals::Fixed(3)).prefix(Prefix::Unit);
+let cell = Field::still(Decimals::Places(3)).prefix(Prefix::Unit);
 let rows = [12.5, 3.0, 0.12345];
 let mut column = Held::new();
 for x in rows {

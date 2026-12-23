@@ -52,7 +52,7 @@ fn measured(field: Field, xs: &[Option<f64>]) {
 /// In one prefix, the digits are those Rust's float formatting writes, which rounds the float's exact value to even.
 /// For a float of up to 48 digits: the ones after that are written as zeros.
 fn rounded(x: f64, decimals: u8) {
-    let field = Field::live(Decimals::Fixed(decimals)).prefix(Prefix::Unit);
+    let field = Field::live(Decimals::Places(decimals)).prefix(Prefix::Unit);
     let text = field.show(&mut Held::new(), Some(x), &Volt::EXPR);
     let ours = text.number().to_string().replace(THIN_SPACE, "");
     let ours = ours.trim().replace('−', "-");
@@ -65,7 +65,7 @@ fn rounded(x: f64, decimals: u8) {
 
 /// A still number whose digits fit has those `{}` writes of the same float.
 fn shortest(x: f32) {
-    let field = Field::still(Decimals::Fixed(30)).prefix(Prefix::Unit);
+    let field = Field::still(Decimals::Places(30)).prefix(Prefix::Unit);
     let text = field.show(&mut Held::new(), Some(x), &Volt::EXPR);
     let ours = text.number().to_string().replace(THIN_SPACE, "");
     assert_eq!(ours.replace('−', "-"), format!("{x}"), "{x:e}");
@@ -94,8 +94,8 @@ mod proptests {
 
     fn field() -> impl Strategy<Value = Field> {
         let decimals = prop_oneof![
-            (0..5u8).prop_map(Decimals::Fixed),
-            (-9..3i8, 0..5u8).prop_map(|(step, most)| Decimals::Step { step, most }),
+            (0..5u8).prop_map(Decimals::Places),
+            (-9..3i8, 0..5u8).prop_map(|(step, most)| Decimals::DownTo { step, most }),
             (1..6u8).prop_map(Decimals::significant),
         ];
         let sign = prop_oneof![

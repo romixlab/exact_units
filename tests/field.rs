@@ -17,7 +17,7 @@ use exact_units::{Fraction, Prefix, Unit};
 /// Four significant digits, as a lane's scale has.
 const LANE: Field = Field::live(Decimals::significant(4));
 /// A duration known to 1 µs.
-const DURATION: Field = Field::live(Decimals::Step { step: -6, most: 3 })
+const DURATION: Field = Field::live(Decimals::DownTo { step: -6, most: 3 })
     .sign(SignPlace::WhenNegative)
     .room(5);
 
@@ -76,7 +76,7 @@ fn decimals_of_a_narrow_range_come_from_its_step() {
 
 #[test]
 fn decimals_by_the_step_of_the_source() {
-    let watts = Field::live(Decimals::Step { step: -3, most: 3 });
+    let watts = Field::live(Decimals::DownTo { step: -3, most: 3 });
     assert_eq!(alone(watts, 0.0123, &Watt::EXPR), "_12 mW");
     assert_eq!(alone(watts, 1.5, &Watt::EXPR), "_1.500 W_");
     assert_eq!(alone(watts, 1.5e3, &Watt::EXPR), "_1.500 kW");
@@ -85,7 +85,7 @@ fn decimals_by_the_step_of_the_source() {
 
 #[test]
 fn decimals_stop_at_thirty() {
-    let text = alone(Field::live(Decimals::Fixed(u8::MAX)), 1, &NoUnit);
+    let text = alone(Field::live(Decimals::Places(u8::MAX)), 1, &NoUnit);
     assert_eq!(text, format!("_1.{}", "0".repeat(30)));
 }
 
@@ -107,7 +107,7 @@ fn one_prefix_set_by_hand() {
     // a prefix the unit doesn't take without parentheses
     assert_eq!(alone(mv, 12, &Area::EXPR), "_12.000 m²");
     // a binary one is exact too
-    let kibi = Field::live(Decimals::Fixed(1)).prefix(Prefix::Kibi);
+    let kibi = Field::live(Decimals::Places(1)).prefix(Prefix::Kibi);
     assert_eq!(
         alone(kibi, 1536, &exact_units::units::Byte::EXPR),
         "_1.5 KiB"
@@ -160,7 +160,7 @@ fn the_margin_is_exact_for_a_fraction() {
 #[test]
 fn the_margin_holds_for_every_kind_of_prefix() {
     let mut held = Held::new();
-    let f = Field::live(Decimals::Fixed(0));
+    let f = Field::live(Decimals::Places(0));
     let mut at = |x: f64| show(f, &mut held, x, &Meter::EXPR);
     assert_eq!(at(5.0), "_5 m_");
     // several prefixes at once
@@ -217,7 +217,7 @@ fn the_place_of_the_sign_as_asked_for() {
 
 #[test]
 fn the_width_has_the_ranges_integer_digits() {
-    let f = Field::live(Decimals::Fixed(0));
+    let f = Field::live(Decimals::Places(0));
     let mut held = ranged(f, -1000.0, 1000.0, &Decibel::EXPR);
     assert_eq!(show(f, &mut held, -1000, &Decibel::EXPR), "−1'000 dB");
     // a thin space where a longer number has one, so that the widths match in any font
@@ -227,7 +227,7 @@ fn the_width_has_the_ranges_integer_digits() {
 
 #[test]
 fn room_from_the_start() {
-    let f = Field::live(Decimals::Fixed(0)).sign(SignPlace::WhenNegative);
+    let f = Field::live(Decimals::Places(0)).sign(SignPlace::WhenNegative);
     assert_eq!(alone(f, 7, &Volt::EXPR), "7 V_");
     assert_eq!(alone(f.room(5), 7, &Volt::EXPR), "_'__7 V_");
     // the leftmost place is a digit's, though a thin space's turn
@@ -291,13 +291,13 @@ fn no_value_is_a_dash_in_the_numbers_width() {
     assert_eq!(show(LANE, &mut a, f64::NAN, &Ampere::EXPR), "__,__– A");
     assert_eq!(show(LANE, &mut a, -f64::NAN, &Ampere::EXPR), "__,__– A");
     // a sign seen widens every number at once, not each when it comes
-    let f = Field::live(Decimals::Fixed(0)).sign(SignPlace::WhenNegative);
+    let f = Field::live(Decimals::Places(0)).sign(SignPlace::WhenNegative);
     let mut held = Held::new();
     assert_eq!(show(f, &mut held, 100, &Ampere::EXPR), "100 A_");
     assert_eq!(show(f, &mut held, -1, &Ampere::EXPR), "__−1 A_");
     // before the first value too: the value takes the dash's place
     let mut held = Held::new();
-    let volts = Field::live(Decimals::Fixed(2));
+    let volts = Field::live(Decimals::Places(2));
     assert_eq!(none(volts, &mut held, &Volt::EXPR), "__,_– V_");
     assert_eq!(show(volts, &mut held, 1.5, &Volt::EXPR), "_1.50 V_");
     // the prefix stays through it
@@ -343,14 +343,14 @@ fn a_live_number_has_no_mark_for_rounding() {
     let mut a = ranged(LANE, -2.0, 2.0, &Ampere::EXPR);
     assert_eq!(show(LANE, &mut a, 1.99999, &Ampere::EXPR), "_2.000 A");
     // half to even, on the float's exact value
-    let one = Field::live(Decimals::Fixed(1));
+    let one = Field::live(Decimals::Places(1));
     assert_eq!(alone(one, 0.25, &NoUnit), "_0.2");
     assert_eq!(alone(one, 0.35, &NoUnit), "_0.3");
 }
 
 #[test]
 fn a_still_number_has_the_decimals_it_has() {
-    let card = Field::still(Decimals::Fixed(3));
+    let card = Field::still(Decimals::Places(3));
     assert_eq!(alone(card, 1.2, &Volt::EXPR), "1.2 V");
     assert_eq!(alone(card, 0.0125, &Volt::EXPR), "12.5 mV");
     assert_eq!(alone(card, 1.23456, &Volt::EXPR), "~1.235 V");
@@ -368,7 +368,7 @@ fn a_still_number_has_the_decimals_it_has() {
 
 #[test]
 fn an_f32_has_its_own_shortest_digits() {
-    let card = Field::still(Decimals::Fixed(3));
+    let card = Field::still(Decimals::Places(3));
     assert_eq!(alone(card, 0.1_f32, &NoUnit), "0.1");
     assert_eq!(alone(card, -0.1_f32, &Volt::EXPR), "−100 mV");
     assert_eq!(alone(card, 1.23456_f32, &Volt::EXPR), "~1.235 V");
@@ -391,7 +391,7 @@ fn an_f32_has_its_own_shortest_digits() {
 
 #[test]
 fn a_still_prefix_is_the_values_own_or_the_ranges() {
-    let card = Field::still(Decimals::Fixed(3));
+    let card = Field::still(Decimals::Places(3));
     let mut held = Held::new();
     // no margin: what was written before doesn't matter
     assert_eq!(show(card, &mut held, 1.1e-3, &Volt::EXPR), "1.1 mV");
@@ -405,7 +405,7 @@ fn a_still_prefix_is_the_values_own_or_the_ranges() {
 
 #[test]
 fn still_rows_align_on_the_decimal_mark() {
-    let cell = Field::still(Decimals::Fixed(3)).prefix(Prefix::Unit);
+    let cell = Field::still(Decimals::Places(3)).prefix(Prefix::Unit);
     let rows = [Some(12.5), Some(-3.0), Some(1000.25), None, Some(0.12345)];
     let mut column = Held::new();
     for x in rows {
@@ -430,7 +430,7 @@ fn the_unit_has_a_place_for_the_prefixes_that_may_come() {
     assert_eq!(alone(DURATION, 1, &Second::EXPR), "1.000 s_");
     assert_eq!(alone(DURATION, 1e-3, &Second::EXPR), "1.000 ms");
     // a ratio's are % and ppm
-    let ratio = Field::live(Decimals::Fixed(0));
+    let ratio = Field::live(Decimals::Places(0));
     let mut held = Held::new();
     let whole = ratio
         .show(&mut held, Some(1), &Ratio::EXPR)

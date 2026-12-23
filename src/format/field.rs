@@ -29,10 +29,10 @@ const DECIMALS_MAX: u8 = 30;
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Decimals {
     /// This many in every prefix.
-    Fixed(u8),
+    Places(u8),
     /// Down to the step the source can tell apart, `10^step` of the unit without a prefix, and `most` at most. With a
     /// step of −6 (1 µs) a time has none in µs and three in ms.
-    Step {
+    DownTo {
         /// The power of ten of the step.
         step: i8,
         /// The most digits after the point, for a prefix far above the step.
@@ -53,8 +53,8 @@ impl Decimals {
     /// The digits after the point in a prefix of `10^pow10`, for a leading digit at `10^lead` in that prefix.
     fn count(self, pow10: i32, lead: i32) -> u8 {
         let n = match self {
-            Decimals::Fixed(n) => i32::from(n),
-            Decimals::Step { step, most } => {
+            Decimals::Places(n) => i32::from(n),
+            Decimals::DownTo { step, most } => {
                 pow10.saturating_sub(i32::from(step)).min(i32::from(most))
             }
             Decimals::Significant(n) => i32::from(n.get()).saturating_sub(1).saturating_sub(lead),
@@ -85,7 +85,7 @@ pub enum SignPlace {
 /// use exact_units::units::Second;
 ///
 /// // the settings, shared: a duration known to 1 µs
-/// const DURATION: Field = Field::live(Decimals::Step { step: -6, most: 3 })
+/// const DURATION: Field = Field::live(Decimals::DownTo { step: -6, most: 3 })
 ///     .sign(SignPlace::WhenNegative)
 ///     .room(5);
 /// // the state, one per readout
@@ -142,7 +142,7 @@ impl Field {
     /// use exact_units::format::{Decimals, Field, Held};
     /// use exact_units::units::Volt;
     ///
-    /// let card = Field::still(Decimals::Fixed(3));
+    /// let card = Field::still(Decimals::Places(3));
     /// let text = |x: f64| card.show(&mut Held::new(), Some(x), &Volt::EXPR).to_string();
     /// assert_eq!(text(1.2), "1.2 V");
     /// assert_eq!(text(1.23456), "~1.235 V");
@@ -323,7 +323,7 @@ impl Field {
     fn lead_in(&self, scale: Scale, x: Value) -> Option<i32> {
         let digits = match self.decimals {
             Decimals::Significant(n) => Digits::Significant(n),
-            Decimals::Fixed(_) | Decimals::Step { .. } => Digits::All,
+            Decimals::Places(_) | Decimals::DownTo { .. } => Digits::All,
         };
         scale.apply(x).decade(digits)
     }
