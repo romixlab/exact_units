@@ -5,7 +5,7 @@
 
 use super::{FIGURE_SPACE, Minus, Pad};
 use crate::Magnitude;
-use crate::fixed::storage::{Repr, Storage};
+use crate::fixed::storage::Repr;
 use crate::fixed::{Factor, convert_exact};
 use crate::point::gcd;
 use crate::text::{Buf, Decimal};
@@ -34,34 +34,55 @@ pub(crate) enum Number {
 
 impl Number {
     /// `v` steps of `scale`: exact when the scale is a fraction of integers and the product fits, or when a float `v`
-    /// has an exact product or a scale that only moves its point.
-    pub(crate) fn of<T: Storage>(v: T, scale: Magnitude) -> Number {
-        // NaN for a scale with μ₀, G or m_u left in it: no value without a named set
-        let near = |x: f64| match scale.apply_f64(x) {
+    /// has an exact product or a scale that only moves its point. The storage is known where this is inlined, so
+    /// firmware that prints integers alone links nothing of the floats.
+    #[inline(always)]
+    pub(crate) fn of(v: Repr, scale: Magnitude) -> Number {
+        match v {
+            Repr::Int(x) => Self::of_int(x, scale),
+            Repr::Float(x) => Self::of_float(x, scale),
+        }
+    }
+
+    /// [of](Self::of) an integer: one copy for all quantities.
+    #[inline(never)]
+    #[expect(
+        clippy::as_conversions,
+        clippy::cast_precision_loss,
+        reason = "no exact form (not a fraction of integers, or past u128): written as a float near it, marked"
+    )]
+    fn of_int(x: i128, scale: Magnitude) -> Number {
+        if x == 0 {
+            return Number::Float(0.0);
+        }
+        scale
+            .to_ratio()
+            .and_then(|(num, den)| {
+                Some(Self::ratio(x < 0, x.unsigned_abs().checked_mul(num)?, den))
+            })
+            .unwrap_or_else(|| Self::near(x as f64, scale))
+    }
+
+    /// [of](Self::of) a float: one copy for all quantities.
+    #[inline(never)]
+    fn of_float(x: f64, scale: Magnitude) -> Number {
+        if !x.is_finite() || x == 0.0 {
+            return Number::Float(x);
+        }
+        Self::shifted(x, scale)
+            .or_else(|| {
+                let (num, den) = scale.to_ratio()?;
+                let f = Factor { num, den, shift: 0 };
+                convert_exact(Repr::Float(x), f).map(Number::Float)
+            })
+            .unwrap_or_else(|| Self::near(x, scale))
+    }
+
+    /// A float near `x · scale`; NaN for a scale with μ₀, G or m_u left in it: no value without a named set.
+    fn near(x: f64, scale: Magnitude) -> Number {
+        match scale.apply_f64(x) {
             Some(y) => Number::Near(y),
             None => Number::Float(f64::NAN),
-        };
-        match v.to_repr() {
-            Repr::Int(0) => Number::Float(0.0),
-            #[expect(
-                clippy::as_conversions,
-                clippy::cast_precision_loss,
-                reason = "no exact form (not a fraction of integers, or past u128): written as a float near it, marked"
-            )]
-            Repr::Int(x) => scale
-                .to_ratio()
-                .and_then(|(num, den)| {
-                    Some(Self::ratio(x < 0, x.unsigned_abs().checked_mul(num)?, den))
-                })
-                .unwrap_or_else(|| near(x as f64)),
-            Repr::Float(x) if !x.is_finite() || x == 0.0 => Number::Float(x),
-            Repr::Float(x) => Self::shifted(x, scale)
-                .or_else(|| {
-                    let (num, den) = scale.to_ratio()?;
-                    let f = Factor { num, den, shift: 0 };
-                    convert_exact(Repr::Float(x), f).map(Number::Float)
-                })
-                .unwrap_or_else(|| near(x)),
         }
     }
 
@@ -255,7 +276,9 @@ fn write_zeros(f: &mut fmt::Formatter<'_>, lead: &str, n: usize) -> fmt::Result 
     Ok(())
 }
 
-/// Whether `m / d` is a finite decimal: no prime in `d`, in lowest terms, but 2 and 5.
+/// Whether `m / d` is a finite decimal: no prime in `d`, in lowest terms, but 2 and 5. Its 128-bit divisions are
+/// kilobytes on a Cortex-M, so it stays one copy.
+#[inline(never)]
 fn ends(m: u128, d: u128) -> bool {
     let mut d = d.checked_div(gcd(m, d)).unwrap_or(1);
     while d.is_multiple_of(2) {

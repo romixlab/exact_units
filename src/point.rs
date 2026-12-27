@@ -1452,7 +1452,7 @@ impl<O: Origin<Unit = U>, U: Unit, P: FixedScale, T: Storage, B: Bounds<T>> fmt:
         let v = self.raw().to_repr();
         let scale = P::SCALE.div(O::STEP);
         let x = if map.add == 0 {
-            Number::of(self.raw(), scale)
+            Number::of(self.raw().to_repr(), scale)
         } else {
             let exact = match v {
                 Repr::Int(x) if scale.is_rational() => x

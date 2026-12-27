@@ -1853,11 +1853,17 @@ pub(crate) fn write_in_unit<U: Unit, P: FixedScale, T: Storage>(
     v: T,
     f: &mut fmt::Formatter<'_>,
 ) -> fmt::Result {
-    let x = Number::of(v, P::SCALE);
+    write_scaled(Number::of(v.to_repr(), P::SCALE), U::EXPR, f)
+}
+
+/// [write_in_unit] of a number: one copy for all quantities, as firmware that prints a few of them would otherwise have
+/// the whole of it in each.
+#[inline(never)]
+fn write_scaled(x: Number, unit: &UnitExpr, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     let prec = f.precision();
     pad(f, x.mark(prec), x.is_negative(), |f| {
         x.write_abs(prec, f)?;
-        write_unit(Prefix::Unit, &U::EXPR, f)
+        write_unit(Prefix::Unit, &unit, f)
     })
 }
 
@@ -1879,32 +1885,43 @@ pub(crate) fn write_prefix_unit<P: FixedScale>(
     unit: &UnitExpr,
     f: &mut fmt::Formatter<'_>,
 ) -> fmt::Result {
+    write_prefix(P::SCALE, P::SYMBOL, unit, f)
+}
+
+/// [write_prefix_unit] of a scale and its symbol: one copy for all quantities.
+#[inline(never)]
+fn write_prefix(
+    scale: Magnitude,
+    symbol: &str,
+    unit: &UnitExpr,
+    f: &mut fmt::Formatter<'_>,
+) -> fmt::Result {
     // a power of ten without a prefix's name has one on metres: 10⁻⁴ m² is cm²
-    let prefix = P::SCALE.as_pow10().and_then(Prefix::from_pow10);
+    let prefix = scale.as_pow10().and_then(Prefix::from_pow10);
     if let Some(prefix) = prefix.filter(|p| p.is_named() || moved(*p, &unit).is_some()) {
         return write_unit(prefix, &unit, f);
     }
     // a binary prefix on a quotient whose numerator takes it: KiB/s
-    if let Some(prefix) = Prefix::named_of(&P::SCALE).filter(|p| moved(*p, &unit).is_some()) {
+    if let Some(prefix) = Prefix::named_of(&scale).filter(|p| moved(*p, &unit).is_some()) {
         return write_unit(prefix, &unit, f);
     }
-    if P::SYMBOL.is_empty() {
+    if symbol.is_empty() {
         // a factor without a prefix: after the number, then the unit
-        write!(f, "{}", P::SCALE)?;
+        write!(f, "{scale}")?;
         return write_unit(Prefix::Unit, &unit, f);
     }
     match unit {
         UnitExpr::Named(UnitDef {
             names: UnitNames { symbol: "", .. },
             ..
-        }) => write!(f, " {}", P::SYMBOL),
+        }) => write!(f, " {symbol}"),
         UnitExpr::Named(UnitDef {
-            names: UnitNames { symbol, .. },
+            names: UnitNames { symbol: name, .. },
             ..
-        }) if crate::tree::prefix_binds(symbol) => {
-            write!(f, " {}{symbol}", P::SYMBOL)
+        }) if crate::tree::prefix_binds(name) => {
+            write!(f, " {symbol}{name}")
         }
-        unit => write!(f, " {}({unit})", P::SYMBOL),
+        unit => write!(f, " {symbol}({unit})"),
     }
 }
 
@@ -1974,7 +1991,7 @@ pub(crate) fn write_range<T: Storage, B: Bounds<T>>(
     let number = |x: T, f: &mut fmt::Formatter<'_>| match in_unit {
         None => x.fmt_number(f),
         Some(scale) => {
-            let x = Number::of(x, scale);
+            let x = Number::of(x.to_repr(), scale);
             f.write_str(x.mark(None))?;
             f.write_str(if x.is_negative() { "-" } else { "" })?;
             x.write_abs(None, f)

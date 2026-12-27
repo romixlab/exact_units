@@ -921,7 +921,10 @@ impl<U: Unit, P: FixedScale, T: ComplexStorage, B: Unlimited<T>> fmt::Display
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if f.alternate() || !writes_prefix::<P>(U::EXPR) {
-            let (re, im) = (Number::of(self.re, P::SCALE), Number::of(self.im, P::SCALE));
+            let (re, im) = (
+                Number::of(self.re.to_repr(), P::SCALE),
+                Number::of(self.im.to_repr(), P::SCALE),
+            );
             let prec = f.precision();
             let mark = match re.mark(prec) {
                 "" => im.mark(prec),
