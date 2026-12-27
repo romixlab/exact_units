@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-27
+
 ### 🐛 Fixes
 
 - Printing a quantity links its code once, not once for each quantity type: firmware no longer grows by 12 KB each.
