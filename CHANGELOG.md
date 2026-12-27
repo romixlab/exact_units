@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### ⚠️ Breaking
 
 - `Point::to` with a float is exact or `None`; a factor with π no longer compiles there: use `to_rounded` (PT-13).
