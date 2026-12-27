@@ -217,7 +217,8 @@ impl NormStorage for f64 {
         borrowed,
         owned(feature = "std"),
         sized,
-        validate = Self::validate
+        validate = Self::validate,
+        custom_wire_hash
     )
 )]
 #[repr(C)]

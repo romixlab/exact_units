@@ -89,7 +89,8 @@ pub(crate) use crate::format::number::{Number, pad};
         owned(feature = "std"),
         transparent,
         series(cells),
-        validate = Self::validate
+        validate = Self::validate,
+        custom_wire_hash
     )
 )]
 #[repr(transparent)]

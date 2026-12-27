@@ -10,6 +10,7 @@
 ### 🚀 Features
 
 - `Point::to_rounded` converts between origins with one named rounding, from and into any storage (PT-13).
+- Quantities, points and indices have a wire hash: another unit, step, storage or bound is another hash (IO-27).
 
 ### 🐛 Fixes
 

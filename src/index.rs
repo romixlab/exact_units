@@ -77,7 +77,8 @@ use shrink_wrap::refused::{Refused, RefusedNum, Rule};
         owned(feature = "std"),
         transparent,
         series(cells),
-        validate = Self::validate
+        validate = Self::validate,
+        custom_wire_hash
     )
 )]
 #[repr(transparent)]
@@ -290,7 +291,8 @@ impl<Of, T: UnsignedStorage, B: Bounds<T>> Sub for Index<Of, T, B> {
         owned(feature = "std"),
         transparent,
         series(cells),
-        validate = Self::validate
+        validate = Self::validate,
+        custom_wire_hash
     )
 )]
 #[repr(transparent)]
@@ -391,7 +393,13 @@ impl<Of, T: UnsignedStorage, B: Bounds<T>> IndexFrom1<Of, T, B> {
 /// ```
 #[cfg_attr(
     feature = "shrink_wrap",
-    derive_shrink_wrap(borrowed, owned(feature = "std"), transparent, series(cells))
+    derive_shrink_wrap(
+        borrowed,
+        owned(feature = "std"),
+        transparent,
+        series(cells),
+        custom_wire_hash
+    )
 )]
 #[repr(transparent)]
 pub struct Seq<Of, T: UnsignedStorage> {

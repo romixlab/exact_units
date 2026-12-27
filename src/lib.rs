@@ -113,6 +113,8 @@ pub mod types;
 mod unit;
 pub mod units;
 mod window;
+#[cfg(feature = "shrink_wrap")]
+mod wire_hash;
 
 #[cfg(all(feature = "angle", feature = "dimensionless"))]
 pub use complex::Nco;

@@ -45,7 +45,7 @@ use shrink_wrap::prelude::*;
 /// ```
 #[cfg_attr(
     feature = "shrink_wrap",
-    derive_shrink_wrap(borrowed, owned(feature = "std"), transparent)
+    derive_shrink_wrap(borrowed, owned(feature = "std"), transparent, custom_wire_hash)
 )]
 #[repr(transparent)]
 pub struct MagnitudeOf<U> {

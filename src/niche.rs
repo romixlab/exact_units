@@ -455,7 +455,7 @@ impl<V, N> Reading<V, N> {
 /// ```
 #[cfg_attr(
     feature = "shrink_wrap",
-    derive_shrink_wrap(borrowed, owned(feature = "std"), transparent, validate = Self::validate)
+    derive_shrink_wrap(borrowed, owned(feature = "std"), transparent, validate = Self::validate, custom_wire_hash)
 )]
 #[derive(Clone, Copy)]
 #[repr(transparent)]
@@ -782,7 +782,7 @@ impl<V> Clip<V> {
 /// ```
 #[cfg_attr(
     feature = "shrink_wrap",
-    derive_shrink_wrap(borrowed, owned(feature = "std"), transparent)
+    derive_shrink_wrap(borrowed, owned(feature = "std"), transparent, custom_wire_hash)
 )]
 #[repr(transparent)]
 pub struct Clipped<V, R = BothRails> {

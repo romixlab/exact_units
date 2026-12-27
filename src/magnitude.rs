@@ -128,6 +128,43 @@ impl Symbols {
     }
 }
 
+#[cfg(feature = "shrink_wrap")]
+impl Magnitude {
+    /// The value as a wire hash: the same for `Milli` and `Pow10<-3>`.
+    #[expect(
+        clippy::as_conversions,
+        clippy::indexing_slicing,
+        clippy::arithmetic_side_effects,
+        reason = "const: From is not const on stable; i is below the array's length, the loop bound"
+    )]
+    pub(crate) const fn hash_of_value(&self) -> Option<u64> {
+        use crate::wire_hash::{int, mix, named};
+        let mut hash = mix(named("Magnitude"), int(self.pow10 as i128));
+        if let Some(rest) = &self.rest {
+            hash = mix(hash, int(rest.pow2 as i128));
+            if let Some(symbols) = rest.symbols {
+                let symbols = symbols.to_array();
+                let mut i = 0;
+                while i < SYMBOLS {
+                    hash = mix(hash, int(symbols[i] as i128));
+                    i += 1;
+                }
+            }
+            let mut i = 0;
+            while i < MAX_FACTORS {
+                if let Some(factor) = rest.factors[i] {
+                    hash = mix(
+                        mix(hash, int(factor.prime as i128)),
+                        int(factor.exp as i128),
+                    );
+                }
+                i += 1;
+            }
+        }
+        hash
+    }
+}
+
 /// `prime^(exp/2)` in a [Magnitude]: a prime other than 2 and 5, and twice its exponent (never 0).
 #[cfg_attr(
     feature = "shrink_wrap",

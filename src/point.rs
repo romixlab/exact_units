@@ -396,7 +396,13 @@ macro_rules! origin {
 /// ```
 #[cfg_attr(
     feature = "shrink_wrap",
-    derive_shrink_wrap(borrowed, owned(feature = "std"), transparent, series(cells))
+    derive_shrink_wrap(
+        borrowed,
+        owned(feature = "std"),
+        transparent,
+        series(cells),
+        custom_wire_hash
+    )
 )]
 #[repr(transparent)]
 pub struct Point<O, F> {

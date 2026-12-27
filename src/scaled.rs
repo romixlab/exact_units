@@ -488,7 +488,7 @@ impl fmt::Display for RunScale {
 /// On the wire (`final_structure`): the value as `T` is, then its [RunScale].
 #[cfg_attr(
     feature = "shrink_wrap",
-    derive_shrink_wrap(borrowed, owned(feature = "std"), final_structure)
+    derive_shrink_wrap(borrowed, owned(feature = "std"), final_structure, custom_wire_hash)
 )]
 pub struct Scaled<U, T> {
     /// The number of steps.

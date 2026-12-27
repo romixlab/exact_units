@@ -626,7 +626,7 @@ fn table_values<'a>(table: &'a DefList<'_, i128>) -> impl Iterator<Item = i128> 
 /// `Coded<MuLaw, Fixed<Ratio, Pow2<-13>, i16>>`.
 #[cfg_attr(
     feature = "shrink_wrap",
-    derive_shrink_wrap(borrowed, owned(feature = "std"), transparent, validate = Self::validate)
+    derive_shrink_wrap(borrowed, owned(feature = "std"), transparent, validate = Self::validate, custom_wire_hash)
 )]
 #[repr(transparent)]
 pub struct Coded<
