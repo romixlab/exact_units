@@ -13,14 +13,13 @@
 )]
 #![expect(
     clippy::print_stdout,
-    reason = "the sizes, and the note when a target isn't installed, are what a reader of the run looks for"
+    reason = "the sizes are what a reader of the run looks for"
 )]
 
+mod flash_size;
 mod plain_cargo;
 
-use std::path::{Path, PathBuf};
-
-use plain_cargo::plain_cargo;
+use flash_size::{build, flash, le, read, sections};
 
 /// A Cortex-M4F and a Cortex-M0+, which has no divide instruction.
 const TARGETS: [&str; 2] = ["thumbv7em-none-eabihf", "thumbv6m-none-eabi"];
@@ -40,66 +39,6 @@ const FORBIDDEN: [&str; 9] = [
     "u128_div_rem",
     "libm",
 ];
-
-/// This crate's root, to build `tools/scaled_size` from any working directory.
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
-}
-
-/// Builds the images for `target` into `target_dir`, `None` where the target isn't installed.
-fn build(target: &str, target_dir: &Path) -> Option<()> {
-    let out = plain_cargo()
-        .arg("build")
-        .arg("--release")
-        .arg("--manifest-path")
-        .arg(root().join("tools/scaled_size/Cargo.toml"))
-        .arg("--target")
-        .arg(target)
-        .arg("--target-dir")
-        .arg(target_dir)
-        .output()
-        .expect("cargo build runs");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    if !out.status.success() && stderr.contains("may not be installed") {
-        return None;
-    }
-    assert!(
-        out.status.success(),
-        "tools/scaled_size didn't build for {target}:\n{stderr}"
-    );
-    Some(())
-}
-
-/// A little-endian `u16` or `u32` of `elf` at `at`.
-fn le(elf: &[u8], at: usize, len: usize) -> usize {
-    let bytes = elf
-        .get(at..at.saturating_add(len))
-        .unwrap_or_else(|| panic!("the ELF ends before byte {at}"));
-    bytes
-        .iter()
-        .rev()
-        .fold(0, |n, &b| (n << 8) | usize::from(b))
-}
-
-/// The section headers of an ELF32 image: their offsets in the file.
-fn sections(elf: &[u8]) -> impl Iterator<Item = usize> + '_ {
-    assert_eq!(
-        elf.get(..5),
-        Some(&b"\x7fELF\x01"[..]),
-        "not an ELF32 image"
-    );
-    let (shoff, shentsize, shnum) = (le(elf, 0x20, 4), le(elf, 0x2E, 2), le(elf, 0x30, 2));
-    (0..shnum).map(move |i| shoff + i * shentsize)
-}
-
-/// The bytes an image puts in flash: the sizes of its sections that are allocated (`SHF_ALLOC`) and have contents in
-/// the file (not `SHT_NOBITS`, `.bss`).
-fn flash(elf: &[u8]) -> usize {
-    sections(elf)
-        .filter(|&h| le(elf, h + 8, 4) & 0x2 != 0 && le(elf, h + 4, 4) != 8)
-        .map(|h| le(elf, h + 20, 4))
-        .sum()
-}
 
 /// The names in the image's symbol table (`SHT_SYMTAB`, its strings in the section it links to).
 fn symbols(elf: &[u8]) -> Vec<String> {
@@ -126,20 +65,14 @@ fn symbols(elf: &[u8]) -> Vec<String> {
 
 #[test]
 fn a_run_time_scale_costs_at_most_6_kib_and_links_no_float_or_128_bit_code() {
-    let target_dir = root().join("target/scaled_size");
     for target in TARGETS {
-        if build(target, &target_dir).is_none() {
-            println!("skipped: {target} isn't installed (rustup target add {target})");
+        let Some(dir) = build("scaled_size", "release", target) else {
             continue;
-        }
-        let read = |bin: &str| {
-            let path = target_dir.join(target).join("release").join(bin);
-            std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
         };
-        let fixed = flash(&read("fixed"));
+        let fixed = flash(&read(&dir, "fixed"));
         let mut sizes = Vec::new();
         for bin in ["ticks_u32", "ticks_u64"] {
-            let elf = read(bin);
+            let elf = read(&dir, bin);
             let size = flash(&elf);
             sizes.push(format!("{bin} {size} B"));
             assert!(
