@@ -1,0 +1,40 @@
+# Printed quantities (Display of Fixed) of one type and of eight: two firmware images for a Cortex-M0+ and a
+# Cortex-M4F whose flash tests/format_size.rs limits, for the first type and for each further one (`just format-size`).
+# The limits and the sizes they come from are in that test. Not part of the crate: a workspace of its own, never
+# published.
+[package]
+name = "format_size"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "one"
+test = false
+bench = false
+
+[[bin]]
+name = "eight"
+test = false
+bench = false
+
+[dependencies]
+exact_units = { path = "../..", default-features = false, features = ["electrical", "thermal", "time"] }
+
+# as a firmware's release build: small, whole-program
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = false
+panic = "abort"
+
+# as a firmware built for speed: code that is generic over the quantity is copied into each type
+[profile.speed]
+inherits = "release"
+opt-level = 3
+
+[profile.dev]
+panic = "abort"

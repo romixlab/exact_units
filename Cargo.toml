@@ -263,6 +263,11 @@ name = "scaled_size"
 required-features = ["std"]
 
 # examples/NN_*.rs: one story each, in reading order; the README's Examples section lists them
+# printed quantities, one type and eight, flash limits on thumbv6m and thumbv7em: builds tools/format_size
+[[test]]
+name = "format_size"
+required-features = ["std"]
+
 [[example]]
 # the unit and scale in the type: µs and ms don't mix, a conversion is exact or refused, and no_std
 name = "01_timer"

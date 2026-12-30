@@ -33,6 +33,11 @@ test *flags:
     # a changed number there fails here; clippy alone never instantiates them
     just docs-build
 
+# The flash limits of printed quantities on Cortex-M0+ and Cortex-M4F (tools/format_size): the first type and each
+# further one, with the sizes printed. Part of `just test` too, which CI runs
+format-size:
+    cargo nextest run --test format_size --no-capture
+
 # Hunt tests/props for failures a fixed seed can't reach: proptest's own random seed, many more cases than the gate
 # (CASES, default 10000) - a spare PC overnight, not `just test`. A case it finds persists to
 # tests/proptest-regressions/<module>.txt, the file `just test` and `just mutants` replay too; commit it with the
@@ -78,6 +83,7 @@ lint:
     cargo clippy --manifest-path tools/curve_size/Cargo.toml --target thumbv7em-none-eabihf --target-dir target -- -D warnings
     cargo clippy --manifest-path tools/scaled_size/Cargo.toml --target thumbv7em-none-eabihf --target-dir target -- -D warnings
     cargo clippy --manifest-path tools/prefix_size/Cargo.toml --target thumbv7em-none-eabihf --target-dir target -- -D warnings
+    cargo clippy --manifest-path tools/format_size/Cargo.toml --target thumbv7em-none-eabihf --target-dir target -- -D warnings
     @if command -v ww >/dev/null; then just api-check; else echo "ww not installed: api-check skipped"; fi
 
 # The API snapshot of api_snapshots/ matches this source (wire_weaver's `ww`; saved by `ww api save .`)

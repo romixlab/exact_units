@@ -77,6 +77,7 @@ just test            # cargo nextest with all features, without the wire format,
 just lint            # fmt, cargo sort, typos, no long decimals in docs/ and examples/, clippy and rustdoc with -D warnings
 just check           # cargo check of the feature sets firmware uses, stable only
 just fuzz-check      # the fuzz crate builds (not run), nightly; CI runs this in its own job, not in just check
+just format-size     # flash limits of printed quantities on Cortex-M (tools/format_size); just test runs it too
 just cov             # test coverage as CI computes it, lcov.info plus a printed summary
 just customary-docs  # regenerate docs/customary.md's tables from the catalogue
 just q-symbols       # regenerate q!'s symbol table, docs/start/symbols.md and the tooltips' unit_info.json from the unit! lines
