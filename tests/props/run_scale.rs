@@ -351,6 +351,17 @@ mod tests {
         (part(), part(), exponent()).prop_filter_map("a scale", |(n, d, e)| RunScale::new(n, d, e))
     }
 
+    /// A product of 0 has 64 leading zeros, so it seems to have room for a shift by 64, which no `u64` takes.
+    #[test]
+    fn zero_across_two_to_the_64() {
+        let from = RunScale::new(1, 1, 12).unwrap();
+        for e in [-51, -52, -53, -127] {
+            let to = RunScale::new(1875, 1, e).unwrap();
+            rescales::<i32, i8>(0, from, to, Rounding::Truncate, Overflow::Checked);
+            rescales::<u32, u64>(0, from, to, Rounding::Truncate, Overflow::Checked);
+        }
+    }
+
     proptest! {
         #[test]
         fn construction(n in part(), d in part(), e in exponent(), wn in any::<u64>(), wd in prop_oneof![any::<u64>(), part().prop_map(u64::from)]) {

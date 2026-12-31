@@ -365,7 +365,8 @@ impl RunScale {
         let p = u64::from(m) * u64::from(self.num);
         let k = u32::from(self.pow2.unsigned_abs());
         let (p, d) = if self.pow2 >= 0 {
-            if p.leading_zeros() < k {
+            // a product of 0 has 64 leading zeros, and no shift takes 64
+            if k >= u64::BITS || p.leading_zeros() < k {
                 return None;
             }
             (p << k, u64::from(self.den))
