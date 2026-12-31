@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-31
+
 ### 🚀 Features
 
 - `units::AmpereHour` (`Ah`) and `units::WattHour` (`Wh`): exactly 3600 C and 3600 J, with prefixes `mAh`, `kWh` (UNIT-26).

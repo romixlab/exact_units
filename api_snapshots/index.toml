@@ -10,6 +10,7 @@ index_format = 1
 "exact_units_0_2_0.ron" = "0a774ee3cd3f62de0d213be8234c45b6e16f40427d8467a90fee46d134e200a3"
 "exact_units_0_3_0.ron" = "24bd352608b34ee33a7e3cd3d1ed56d270a189506a182d134f221254bd34d871"
 "exact_units_0_3_1.ron" = "143ad45b8c1ca44ea30774e11fab71a5f07d0910fc4748cfeba3c297b3ad70ec"
+"exact_units_0_3_2.ron" = "e90d68991d7a2d6c1aad4038ddf3d9cd04cb388d46e6cfd3ae984d763ef28774"
 "superseded/exact_units_0_1_0-type-BaseRule-7f7f747b2fdd5dce.ww" = "7f7f747b2fdd5dce88bbb62ab806c7d141734b6f7c82f940cab98135fa10acd4"
 "superseded/exact_units_0_1_0-type-BridgeDef-13ecf383d20e3193.ww" = "13ecf383d20e31930c1cc30327dcfae9741fe0acff031b08404f2e3085e6df0d"
 "superseded/exact_units_0_1_0-type-IndexFrom1-01b609cd5ee8c350.ww" = "01b609cd5ee8c3505924b3622e13f381bcfae8008aa655d22ebc5d417f3508bf"
