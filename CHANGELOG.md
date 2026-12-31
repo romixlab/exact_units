@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### ⚡ Performance
+
+- Printing a quantity links the symbols of the units, not every definition: 10 KB less flash at opt-level s (UNIT-26).
+
 ## [0.3.1] - 2026-12-27
 
 ### 🐛 Fixes

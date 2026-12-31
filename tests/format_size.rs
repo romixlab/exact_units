@@ -33,7 +33,7 @@ struct Limit {
     target: &'static str,
     /// The image that prints one type.
     first: usize,
-    /// What each of seven more types adds to it, on average.
+    /// What each of seven more types adds to it, on average: its own unit's definition, 400 B, is the most of it.
     further: usize,
 }
 
@@ -41,13 +41,13 @@ struct Limit {
 const SIZE: [Limit; 2] = [
     Limit {
         target: "thumbv6m-none-eabi",
-        first: 70_700,
-        further: 460,
+        first: 59_500,
+        further: 830,
     },
     Limit {
         target: "thumbv7em-none-eabihf",
-        first: 67_000,
-        further: 470,
+        first: 55_900,
+        further: 840,
     },
 ];
 
@@ -56,12 +56,12 @@ const SPEED: [Limit; 2] = [
     Limit {
         target: "thumbv6m-none-eabi",
         first: 88_400,
-        further: 2_620,
+        further: 1_390,
     },
     Limit {
         target: "thumbv7em-none-eabihf",
         first: 87_900,
-        further: 2_630,
+        further: 1_400,
     },
 ];
 
