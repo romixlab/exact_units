@@ -606,6 +606,8 @@ fn with_unit_round_trips_derived_symbols() {
         Exposure = "C/kg", "2 kC/kg";
         GrayPerSecond = "Gy/s", "2 kGy/s";
         SievertPerHour = "Sv/h", "2 kSv/h";
+        AmpereHour = "Ah", "2 kAh";
+        WattHour = "Wh", "2 kWh";
     }
 
     let nits = |s| read::<Nit, One, u16, exact_units::Unbounded>(s);

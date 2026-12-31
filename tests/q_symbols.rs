@@ -1185,7 +1185,7 @@ fn resolve_agrees() {
 macro_rules! by_marker {
     ($marker:expr, $f:ident $args:tt) => {
         by_marker!(@list $marker, $f $args;
-            Absorbance, Ampere, Arcminute, Arcsecond, AtmosphereStandard, AtmosphereTechnical, Barn, Baud, Becquerel, Bit, Block, BtuIt,
+            Absorbance, Ampere, AmpereHour, Arcminute, Arcsecond, AtmosphereStandard, AtmosphereTechnical, Barn, Baud, Becquerel, Bit, Block, BtuIt,
             BtuMean, BtuTh, Byte, CalorieFoodIt, CalorieFoodTh, CalorieIt, CalorieMean, CalorieTh, Candela, Cord,
             Cental, Char, Chunk, CircularMil, Code, Coulomb, Curie, Cycle, Dalton, Day, Degree, Doubleword, ElectronVolt, Entry,
             Farad, Frame, Gon, Grain, Gram, Gray, Halfword, Hand, Henry, Hertz, Hour, Inch, Item, JulianYear, Joule, Katal, Kelvin,
@@ -1193,7 +1193,7 @@ macro_rules! by_marker {
             Microinch, MilePerHour, Mole, Newton, Nibble, Nit, Ohm, OpticalDepth, OunceForce, Packet, Pascal,
             Pennyweight, Poundal, PoundForce, Psf, Psi, Quad, Rad, Radian, Ratio, Record, Rem, Roentgen, Rood, Row, Sample, Second,
             Sector, Siemens, Sievert, Slug, StandardGravity, Steradian, Stone, Stop, StreckSwedish, Tesla, Thou, TonForceShort, Tonne,
-            TonOfRefrigeration, TonOfTnt, TonShort, Torr, Turn, Var, Volt, VoltAmpere, Watt, Weber, Week, Word, Yard,
+            TonOfRefrigeration, TonOfTnt, TonShort, Torr, Turn, Var, Volt, VoltAmpere, Watt, WattHour, Weber, Week, Word, Yard,
             Event, Pixel, Dip, Pulse, Tick, Channel, Pin, Step, Segment, Session, Boot, Operation, Argument, Filter, Fifo, Buffer,
             TimeQuantum, Scan, Month, Interface, Retry, Request,
         )
