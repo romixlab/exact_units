@@ -428,6 +428,18 @@
       "scale": null,
       "symbol": "A"
     },
+    "AmpereHour": {
+      "description": "Electric charge in ampere-hours, Ah (3600 Coulomb exactly): a battery's capacity, 3000 mAh is Fixed<AmpereHour, Milli, u16>.",
+      "dim": "s·A",
+      "long": "ampere-hour",
+      "plural": "ampere-hours",
+      "quantity": "electric charge",
+      "related": [
+        "Coulomb"
+      ],
+      "scale": "3600",
+      "symbol": "Ah"
+    },
     "AngularAcceleration": {
       "description": "Angular acceleration in radians per second squared, rad/s² (rad·s⁻²).",
       "dim": "s⁻²·rad",
@@ -1077,6 +1089,7 @@
       "plural": null,
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1111,6 +1124,7 @@
       "plural": null,
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1145,6 +1159,7 @@
       "plural": null,
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1179,6 +1194,7 @@
       "plural": "IT British thermal units",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1231,6 +1247,7 @@
       "plural": "mean British thermal units",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1265,6 +1282,7 @@
       "plural": "thermochemical British thermal units",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1480,6 +1498,7 @@
       "plural": null,
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1514,6 +1533,7 @@
       "plural": null,
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1548,6 +1568,7 @@
       "plural": "IT food calories",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1582,6 +1603,7 @@
       "plural": "thermochemical food calories",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1616,6 +1638,7 @@
       "plural": "IT calories",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1650,6 +1673,7 @@
       "plural": "mean calories",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1684,6 +1708,7 @@
       "plural": "thermochemical calories",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -1998,7 +2023,9 @@
       "long": "coulomb",
       "plural": "coulombs",
       "quantity": "electric charge",
-      "related": [],
+      "related": [
+        "AmpereHour"
+      ],
       "scale": null,
       "symbol": "C"
     },
@@ -2565,6 +2592,7 @@
       "plural": "electronvolts",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "FootPoundForce",
         "FootPoundal",
@@ -3272,6 +3300,7 @@
       "plural": null,
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundal",
@@ -3306,6 +3335,7 @@
       "plural": null,
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -4009,6 +4039,7 @@
       "plural": null,
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -4440,6 +4471,7 @@
       "plural": "joules",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "ElectronVolt",
         "FootPoundForce",
         "FootPoundal",
@@ -4522,6 +4554,7 @@
       "plural": "IT kilocalories",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -4556,6 +4589,7 @@
       "plural": "thermochemical kilocalories",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -6848,6 +6882,7 @@
       "plural": "quads",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -8053,6 +8088,7 @@
       "plural": null,
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -8087,6 +8123,7 @@
       "plural": null,
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -8283,6 +8320,7 @@
       "plural": "tons of TNT",
       "quantity": "energy",
       "related": [
+        "WattHour",
         "Joule",
         "ElectronVolt",
         "FootPoundForce",
@@ -8677,6 +8715,41 @@
       ],
       "scale": null,
       "symbol": "W"
+    },
+    "WattHour": {
+      "description": "Energy in watt-hours, Wh (3600 J exactly): an energy meter's kWh is Fixed<WattHour, Kilo, T>.",
+      "dim": "kg·m²·s⁻²",
+      "long": "watt-hour",
+      "plural": "watt-hours",
+      "quantity": "energy",
+      "related": [
+        "Joule",
+        "ElectronVolt",
+        "FootPoundForce",
+        "FootPoundal",
+        "BtuIt",
+        "BtuTh",
+        "BtuMean",
+        "Btu39f",
+        "Btu59f",
+        "Btu60f",
+        "CalorieIt",
+        "CalorieTh",
+        "CalorieMean",
+        "Calorie15c",
+        "Calorie20c",
+        "KilocalorieIt",
+        "KilocalorieTh",
+        "CalorieFoodIt",
+        "CalorieFoodTh",
+        "ThermEc",
+        "ThermUs",
+        "Quad",
+        "TonOfTnt",
+        "HorsepowerHour"
+      ],
+      "scale": "3600",
+      "symbol": "Wh"
     },
     "Wavenumber": {
       "description": "Wavenumber in reciprocal meters, m⁻¹ (SI Brochure, 9th ed., table 5): the cm⁻¹ of spectroscopy is Fixed<Wavenumber, Hecto, T>, 100 m⁻¹, written 5 cm⁻¹.",

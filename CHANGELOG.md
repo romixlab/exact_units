@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+### 🚀 Features
+
+- `units::AmpereHour` (`Ah`) and `units::WattHour` (`Wh`): exactly 3600 C and 3600 J, with prefixes `mAh`, `kWh` (UNIT-26).
+
+### ⚡ Performance
+
+- Printing a quantity links the symbols of the units, not every definition: 10 KB less flash at opt-level s (UNIT-26).
+
 ## [0.3.1] - 2026-12-27
 
 ### 🐛 Fixes

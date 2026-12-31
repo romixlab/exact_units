@@ -215,6 +215,52 @@ fn time_units() {
     assert_eq!(Minutes::new(5u8).to_string(), "5 min");
 }
 
+/// The hour's charge and energy are exact scales of the coulomb and the joule, 3600 each, and convert both ways where
+/// the count is whole.
+#[test]
+fn ampere_hours_and_watt_hours() {
+    use exact_units::Fixed;
+    use exact_units::prefix::{Kilo, Mega, Milli, One};
+    use units::{Ampere, AmpereHour, Coulomb, Hour, Joule, Times, Watt, WattHour};
+
+    assert_eq!(<AmpereHour as Unit>::DIM, <Coulomb as Unit>::DIM);
+    assert_eq!(<WattHour as Unit>::DIM, <Joule as Unit>::DIM);
+
+    let cell = Fixed::<AmpereHour, Milli, u32>::new(3000);
+    assert_eq!(cell.to_string(), "3000 mAh");
+    assert_eq!(
+        cell.convert::<Coulomb, One, u32>(),
+        Some(Fixed::new(10_800))
+    );
+    assert_eq!(
+        Fixed::<Coulomb, One, u32>::new(3600).convert::<AmpereHour, One, u32>(),
+        Some(Fixed::new(1))
+    );
+    // 1 C is 1/3600 Ah: not a whole number of mAh
+    assert_eq!(
+        Fixed::<Coulomb, One, u32>::new(1).convert::<AmpereHour, Milli, u32>(),
+        None
+    );
+
+    let meter = Fixed::<WattHour, Kilo, u32>::new(5);
+    assert_eq!(meter.to_string(), "5 kWh");
+    assert_eq!(meter.convert::<Joule, Mega, u32>(), Some(Fixed::new(18)));
+    assert_eq!(
+        Fixed::<Joule, Kilo, u32>::new(36).convert::<WattHour, One, u32>(),
+        Some(Fixed::new(10))
+    );
+
+    // the product by its parts is the same amount
+    assert_eq!(
+        Fixed::<Times<Watt, Hour>, One, u32>::new(7).convert::<WattHour, One, u32>(),
+        Some(Fixed::new(7))
+    );
+    assert_eq!(
+        Fixed::<Times<Ampere, Hour>, One, u32>::new(7).convert::<AmpereHour, One, u32>(),
+        Some(Fixed::new(7))
+    );
+}
+
 /// The derived units of SI Brochure tables 5 and 6 and their everyday scales: each is the dimension of the product or
 /// quotient it is named for, converts from it where both are plain, and keeps its kind where a named marker shares
 /// its dimension.

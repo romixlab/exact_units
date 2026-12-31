@@ -102,10 +102,19 @@ crate::unit! {
     #[cfg(feature = "electrical")]
     pub struct Coulomb = "C" (long "coulomb", ucum "C"), [s 1, a 1];
 
+    /// Electric charge in ampere-hours, Ah (3600 [Coulomb] exactly): a battery's capacity, 3000 mAh is
+    /// `Fixed<AmpereHour, Milli, u16>`.
+    #[cfg(feature = "electrical")]
+    pub struct AmpereHour = "Ah" (long "ampere-hour", ucum "A.h", prefixes decimal), [s 1, a 1], Exact(3600 / 1);
+
     /// Power in watts, W (kg·m²·s⁻³, J/s, V·A): active power, P, of ISO 80000-6 ([Power](crate::quantities::Power),
     /// next to the two below).
     #[cfg(feature = "electrical")]
     pub struct Watt = "W" (long "watt", ucum "W"), [kg 1, m 2, s -3];
+
+    /// Energy in watt-hours, Wh (3600 J exactly): an energy meter's kWh is `Fixed<WattHour, Kilo, T>`.
+    #[cfg(feature = "electrical")]
+    pub struct WattHour = "Wh" (long "watt-hour", ucum "W.h", prefixes decimal), [kg 1, m 2, s -2], Exact(3600 / 1);
 
     /// Apparent power in volt-amperes, VA (kg·m²·s⁻³, like [Watt]): |S|, ISO 80000-6's S, of the complex power S =
     /// V·I*. An [ApparentPower](crate::quantities::ApparentPower): a product `Times<Volt, Ampere>` becomes one only

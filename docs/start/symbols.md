@@ -48,6 +48,7 @@ The symbols `q!` reads as a unit marker, and the feature each needs. `%`, `‰`,
 | `%` | `Ratio` · 10⁻² | `dimensionless` | none |
 | `A` | `Ampere` | `electrical` | SI |
 | `AU` | `Absorbance` | `levels` | none |
+| `Ah` | `AmpereHour` | `electrical` | SI |
 | `B` | `Byte` | `information` | SI and binary |
 | `Bd` | `Baud` | `time` | SI |
 | `Bq` | `Becquerel` | `radiation` | SI |
@@ -78,6 +79,7 @@ The symbols `q!` reads as a unit marker, and the feature each needs. `%`, `‰`,
 | `VA` | `VoltAmpere` | `electrical` | SI |
 | `W` | `Watt` | `electrical` | SI |
 | `Wb` | `Weber` | `electrical` | SI |
+| `Wh` | `WattHour` | `electrical` | SI |
 | `arg` | `Argument` | `counting` | none |
 | `at` | `AtmosphereTechnical` | `customary` | none |
 | `atm` | `AtmosphereStandard` | `customary` | none |

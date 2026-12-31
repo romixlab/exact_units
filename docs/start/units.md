@@ -13,7 +13,7 @@ The markers come in groups, one cargo feature each. A firmware turns on only the
 | Feature | Units |
 |---|---|
 | `time` | `Second`, `Minute`, `Hour`, `Day`, `Week`, `Hertz`, `HertzPerSecond`, `Baud` |
-| `electrical` | `Ampere`, `Volt`, `Ohm`, `Farad`, `Siemens`, `Henry`, `Coulomb`, `Watt`, `VoltAmpere`, `Var`, `Weber`, `Tesla` |
+| `electrical` | `Ampere`, `Volt`, `Ohm`, `Farad`, `Siemens`, `Henry`, `Coulomb`, `AmpereHour` ([[Ah]]), `Watt`, `WattHour` ([[Wh]]), `VoltAmpere`, `Var`, `Weber`, `Tesla` |
 | `fields` | `ElectricFieldStrength` ([[V/m]]), `MagneticFieldStrength` ([[A/m]]), `CurrentDensity` ([[A/m²]]), `ChargeDensity` ([[C/m³]]), `ElectricDisplacement` ([[C/m²]]), `Permittivity` ([[F/m]]), `Permeability` ([[H/m]]), `Resistivity` ([[Ω·m]]), `Conductivity` ([[S/m]]) |
 | `mechanical` | `Meter`, `Gram`, `Newton`, `Pascal`, `Joule`, `Torque`, `Litre`, `Speed`, `Acceleration`, `StandardGravity` ([[g_n]]), ...; `Area`, `Volume`, `Density`, `Momentum`, `MomentOfInertia`, `DynamicViscosity` ([[Pa·s]]), `KinematicViscosity` ([[m²/s]]), `EnergyDensity` ([[J/m³]]), ... |
 | `angle` | `Radian`, `Degree`, `Turn`, `Steradian`, `AngularVelocity`, `AngularAcceleration` |
@@ -29,7 +29,7 @@ The markers come in groups, one cargo feature each. A firmware turns on only the
 
 `quantities` turns on every group but `customary`. `std` turns on `quantities`.
 
-The derived units are the coherent ones of the SI Brochure's tables 5 and 6, plus a few exact everyday scales (`MolePerLitre`, `GramPerCubicCentimeter`, `GramPerMole`, `SievertPerHour`). [Printing values](display.md#prefixes-on-powers) shows how a prefix is written on a unit with a power.
+The derived units are the coherent ones of the SI Brochure's tables 5 and 6, plus a few exact everyday scales (`MolePerLitre`, `GramPerCubicCentimeter`, `GramPerMole`, `SievertPerHour`, `AmpereHour`, `WattHour`). [Printing values](display.md#prefixes-on-powers) shows how a prefix is written on a unit with a power.
 
 ## Building units
 

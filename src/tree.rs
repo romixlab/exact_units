@@ -669,12 +669,31 @@ pub fn prefix_allowed<'t, E: Tree<'t>>(prefix: Prefix, unit: &E) -> bool {
 /// of that symbol; `None` where it names none.
 pub(crate) fn lead_policy(symbol: &str) -> Option<PrefixPolicy> {
     let lead = symbol.split(['/', '·']).next()?;
-    crate::units::ALL
+    LEADS
         .iter()
-        .filter_map(|e| e.def())
-        .find(|d| d.names.symbol == lead)
-        .map(|d| d.names.prefixes)
+        .find(|(symbol, _)| *symbol == lead)
+        .map(|&(_, prefixes)| prefixes)
 }
+
+/// The symbol of every unit of this crate and the prefixes it takes: what [lead_policy] reads. A table of its own, as
+/// [units::ALL](crate::units::ALL) would link the whole definition of each unit into a firmware that prints one,
+/// 400 B each.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "evaluated at compile time, i < the length of both"
+)]
+static LEADS: [(&str, PrefixPolicy); crate::units::ALL.len()] = {
+    let mut leads = [("", PrefixPolicy::None); crate::units::ALL.len()];
+    let mut i = 0;
+    while i < leads.len() {
+        let UnitExpr::Named(def) = crate::units::ALL[i] else {
+            panic!("a unit of units::ALL has no definition");
+        };
+        leads[i] = (def.names.symbol, def.names.prefixes);
+        i += 1;
+    }
+    leads
+};
 
 /// The superscripts of an exponent in a symbol.
 const EXPONENT: [char; 11] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹', '⁻'];
