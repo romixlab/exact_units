@@ -127,7 +127,7 @@ mod tests {
             4 => prop::sample::select(vec![
                 "m", "s", "kg", "g", "A", "V", "Ω", "Ohm", "ohm", "ohms", "Pa", "Pa·s", "min", "h", "d", "B", "bit",
                 "Hz", "N", "J", "W", "K", "mol", "cd", "lx", "rad", "°", "deg", "L", "l", "eV", "dB", "Np", "rpm",
-                "metre", "metres", "second", "kilohm", "per", "in", "ft", "mi", "gal (US)", "nit", "m/s", "J/K",
+                "metre", "metres", "second", "kilohm", "per", "in", "ft", "mi", "gal (US)", "nit", "%", "‰", "ppm", "ppb", "m/s", "J/K",
             ]),
             2 => prop::sample::select(vec!["k", "M", "m", "µ", "u", "n", "Ki", "kilo", "milli", "c", "da"]),
             3 => prop::sample::select(vec![

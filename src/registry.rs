@@ -2,6 +2,7 @@
 //! a global and without alloc.
 
 use crate::exact::{number, scale};
+use crate::text::unit;
 use crate::{
     Dim, Exact, Fraction, Magnitude, Prefix, QuantityExpr, Unit, UnitDef, UnitExpr, UnitNames,
 };
@@ -29,6 +30,8 @@ const MAX_NESTING: usize = 4;
 /// its own before it is a pascal times a second. Then the text splits into factors, joined by `·`, `*`, `.` or a space
 /// and divided by `/` or `per`, left to right (`a/b·c` is `a·c/b`), with exponents as `²`, `^2` or UCUM's `m2`, and
 /// parentheses.
+///
+/// `%`, `‰`, `ppm` and `ppb` are a [Ratio](crate::units::Ratio) at centi, milli, micro and nano with any tables, alone and as a factor (`%/K`).
 ///
 /// A word that reads two ways (`B`, a bel and a byte) is refused naming both, unless the expected dimension
 /// settles it: text that goes into a [Fixed](crate::Fixed) of bytes reads a byte.
@@ -268,11 +271,20 @@ impl fmt::Display for ParsedUnit<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let alone = self.factors().count() == 1;
         let write = |f: &mut fmt::Formatter<'_>, factor: &Factor<'_>, exp: i8| {
-            let symbol = factor.reading.def.names.symbol;
+            let Reading { def, prefix } = factor.reading;
+            if def.names.symbol.is_empty() {
+                // a ratio: `%/K`, and `1/K` once its prefix is taken out
+                f.write_str(unit::ratio_word(prefix).unwrap_or("1"))?;
+                if exp != 1 {
+                    crate::unit::write_superscript(f, i32::from(exp))?;
+                }
+                return Ok(());
+            }
+            let symbol = def.names.symbol;
             // a compound symbol in parentheses where it isn't the whole unit: `(cd/m²)²`, `m/(J/(kg·K))`
             let parens = !(crate::names::is_atom(symbol) || alone && exp == 1);
             let (open, close) = if parens { ("(", ")") } else { ("", "") };
-            write!(f, "{open}{}{symbol}{close}", factor.reading.prefix.symbol())?;
+            write!(f, "{open}{}{symbol}{close}", prefix.symbol())?;
             if exp != 1 {
                 crate::unit::write_superscript(f, i32::from(exp))?;
             }
@@ -661,6 +673,14 @@ impl<'a> Registry<'a> {
         let mut out = Readings::new(at, w.len());
         for def in self.units() {
             read_word(def, w, &mut out);
+        }
+        // a ratio has no symbol to list in a table: its words are the same with every table
+        #[cfg(feature = "dimensionless")]
+        if let (Some(prefix), Some(def)) = (
+            unit::ratio_prefix(w),
+            <crate::units::Ratio as Unit>::EXPR.def(),
+        ) {
+            out.add(Reading { def, prefix });
         }
         out
     }

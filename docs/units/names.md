@@ -78,6 +78,7 @@ The reader goes in this order:
 2. Otherwise the text splits into factors. They are joined by `·`, `*`, `.` or a space and divided by `/` or `per`, from left to right, so `a/b·c` is `a·c/b`. Parentheses group factors.
 3. An exponent is written `²`, `^2` or in UCUM's way, `s-1`.
 4. Each word is read by any of the unit's names: the symbol, the ASCII form, an alias, the UCUM code or the English name in any case. A prefix goes before it where the unit takes one: `km`, `kOhm`, `kilometre`. The SI's short forms `kilohm` and `megohm` read too.
+5. The words `%`, `‰`, `ppm` and `ppb` are a ratio, whatever the tables list: `5 %` is 1/20. They also stand as a factor, as in `ppm/K`.
 
 ## When a word reads two ways
 

@@ -121,7 +121,7 @@ fn every_unit_has_consistent_names() {
 mod parse {
     use exact_units::registry::ParseError;
     use exact_units::units::{
-        self, Acceleration, Bel, Byte, DynamicViscosity, Entropy, HeatCapacity, Minute, Ohm,
+        self, Acceleration, Bel, Byte, DynamicViscosity, Entropy, HeatCapacity, Minute, Ohm, Ratio,
         Second, Speed,
     };
     use exact_units::{Exact, Fixed, Prefix, Registry, Unit, UnitExpr, prefix::One};
@@ -261,6 +261,41 @@ mod parse {
         assert_eq!(R.parse::<units::Hertz>("2 Bq"), Err(ParseError::Mismatch));
         assert_eq!(R.parse::<units::Sievert>("2 Gy"), Err(ParseError::Mismatch));
         assert_eq!(R.parse::<Speed>("2 s"), Err(ParseError::Mismatch));
+    }
+
+    #[test]
+    fn a_ratio_reads_by_its_words() {
+        let words = [
+            ("%", 100, Prefix::Centi),
+            ("‰", 1_000, Prefix::Milli),
+            ("permille", 1_000, Prefix::Milli),
+            ("ppm", 1_000_000, Prefix::Micro),
+            ("ppb", 1_000_000_000, Prefix::Nano),
+            ("[ppth]", 1_000, Prefix::Milli),
+            ("[ppm]", 1_000_000, Prefix::Micro),
+            ("[ppb]", 1_000_000_000, Prefix::Nano),
+        ];
+        let def = Ratio::EXPR.def().unwrap();
+        for (word, den, prefix) in words {
+            let part = Exact::new(5, den);
+            assert_eq!(R.parse::<Ratio>(&format!("5 {word}")), Ok(part), "{word}");
+            assert_eq!(R.parse::<Ratio>(&format!("5{word}")), Ok(part), "{word}");
+            let unit = R.parse_unit(word, None).unwrap();
+            assert_eq!(unit, R.parse_unit(word, Some(Ratio::DIM)).unwrap());
+            let of = R.parse_unit_of(word, Ratio::DIM, Ratio::QUANTITY);
+            assert_eq!(of, Ok(unit), "{word}");
+            let reading = unit.factors().next().unwrap().reading;
+            assert_eq!((reading.def, reading.prefix), (def, prefix), "{word}");
+        }
+        // as a factor, written as it was read
+        for text in ["%", "‰", "ppm/K", "%/V", "%²", "%·m/s"] {
+            assert_eq!(R.parse_unit(text, None).unwrap().to_string(), text);
+        }
+        assert_eq!(R.parse::<Speed>("50 %·m/s"), Ok(Exact::new(1, 2)));
+        assert_eq!(R.parse::<Second>("5 %"), Err(ParseError::Mismatch));
+        // the words are whole: no prefix before one
+        assert!(R.parse_unit("k%", None).is_err());
+        assert!(R.parse_unit("mppm", None).is_err());
     }
 
     #[test]

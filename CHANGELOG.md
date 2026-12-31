@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### 🚀 Features
+
+- `Registry` reads `%`, `‰`, `ppm` and `ppb` as a ratio, alone and as a factor such as `%/K` (IO-10).
+
 ## [0.3.2] - 2026-12-31
 
 ### 🚀 Features

@@ -77,17 +77,36 @@ pub(crate) fn prefix_note<U: Unit>() -> &'static str {
     }
 }
 
+/// The words a ratio is written with, and the prefix each stands for: first the one `{}` writes, then the ASCII and
+/// UCUM forms. A ratio has no symbol of its own, so these are read as whole words, never as a prefix and a unit.
+const RATIO_WORDS: [(&str, Prefix); 8] = [
+    ("%", Prefix::Centi),
+    ("‰", Prefix::Milli),
+    ("ppm", Prefix::Micro),
+    ("ppb", Prefix::Nano),
+    ("permille", Prefix::Milli),
+    ("[ppth]", Prefix::Milli),
+    ("[ppm]", Prefix::Micro),
+    ("[ppb]", Prefix::Nano),
+];
+
+/// The prefix the word `t` puts on a ratio: `%` is centi.
+pub(crate) fn ratio_prefix(t: &str) -> Option<Prefix> {
+    RATIO_WORDS.iter().find(|(w, _)| *w == t).map(|(_, p)| *p)
+}
+
+/// The word for a ratio with the prefix `p`, `None` where it has none.
+pub(crate) fn ratio_word(p: Prefix) -> Option<&'static str> {
+    RATIO_WORDS.iter().find(|(_, q)| *q == p).map(|(w, _)| *w)
+}
+
 /// The prefix the unit text `t` puts on `U`: `ms` on `s` is milli, `s` none, `kg` on `m` none at all.
 pub(crate) fn prefix_of<U: Unit>(t: &str) -> Option<TextPrefix> {
     let unit = UnitText::<U>(PhantomData);
     if is_ratio(&U::EXPR) {
         let prefix = match t {
             "" => Prefix::Unit,
-            "%" => Prefix::Centi,
-            "‰" => Prefix::Milli,
-            "ppm" => Prefix::Micro,
-            "ppb" => Prefix::Nano,
-            _ => return None,
+            _ => ratio_prefix(t)?,
         };
         return Some(TextPrefix::of(prefix));
     }
