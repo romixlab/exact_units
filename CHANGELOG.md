@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-31
+
 ### 🐛 Fixes
 
 - A zero rescaled between two `RunScale`s 2⁶⁴ apart no longer panics in a debug build.
