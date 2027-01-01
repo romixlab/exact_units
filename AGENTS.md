@@ -125,7 +125,7 @@ Kani proofs use storages of 16 bits or less: a proof over an `i32` or a pair of 
 dev-dependency only where `cfg(not(kani))`; proptest writes failing seeds to `tests/proptest-regressions/`, commit
 those of a real bug with its fix.
 
-`just test` and `just mutants` run proptest with a fixed seed (`PROPTEST_RNG_SEED`, set in the justfile): the same
+`just test`, `just cov` and `just mutants` run proptest with a fixed seed (`PROPTEST_RNG_SEED`, set in the justfile): the same
 code gives the same result, so neither the land gate nor a cargo-mutants verdict turns on which cases a run
 happened to draw. `just props-hunt [CASES] [SECONDS]` hunts instead, with proptest's own random seed and a high
 case count (10000 by default): for a spare PC overnight, not the gate. A case it finds persists the same way, to

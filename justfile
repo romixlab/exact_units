@@ -167,12 +167,12 @@ customary-docs:
 q-symbols:
     Q_SYMBOLS=update cargo nextest run --all-features --test q_symbols table_and_page_are_generated
 
-# Collect coverage for the feature sets `just test` uses (shared by cov and cov-html)
+# Collect coverage for the feature sets `just test` uses, with its seed (shared by cov and cov-html)
 _cov-collect:
     cargo llvm-cov clean --workspace
-    cargo llvm-cov nextest --no-report --features shrink_wrap,customary,nuclear,serde,leap_seconds,bignum
-    cargo llvm-cov nextest --no-report --no-default-features --features std
-    cargo llvm-cov nextest --no-report --no-default-features --features shrink_wrap,quantities,serde,bignum
+    PROPTEST_RNG_SEED=0 cargo llvm-cov nextest --no-report --features shrink_wrap,customary,nuclear,serde,leap_seconds,bignum
+    PROPTEST_RNG_SEED=0 cargo llvm-cov nextest --no-report --no-default-features --features std
+    PROPTEST_RNG_SEED=0 cargo llvm-cov nextest --no-report --no-default-features --features shrink_wrap,quantities,serde,bignum
 
 # Test coverage as CI computes it: lcov.info plus a summary printed
 cov: _cov-collect
