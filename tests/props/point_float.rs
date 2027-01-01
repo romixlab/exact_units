@@ -164,10 +164,11 @@ pub(crate) fn radians(x: f64, r: Rounding) {
         let at = |m: &BigRational, d: &BigRational| &y - &turns * m + d;
         let (lo, hi) = (at(&m.lo, &-slack.clone()), at(&m.lo, &slack));
         let got = rounded.expect("rounds");
-        let ends = [&lo, &hi].map(|v| round_float::<f64>(v, r).0);
+        // many turns make the error wider than a step of f64, so values between the ends are right too
+        let [lo, hi] = [&lo, &hi].map(|v| round_float::<f64>(v, r).0.expect("a turn fits an f64"));
         assert!(
-            ends.contains(&Some(got)) || got == 0.0,
-            "{x} {r:?}: {got} not of {ends:?}"
+            (lo..=hi).contains(&got) || got == 0.0,
+            "{x} {r:?}: {got} not in {lo}..={hi}"
         );
     }
 }
@@ -259,6 +260,20 @@ mod tests {
         #[test]
         fn radians_in_a_turn(x in prop_oneof![float(), -1.0e6..1.0e6f64, 0.0..6.3f64], r in strategy::mode()) {
             radians(x, r);
+        }
+    }
+
+    /// 2⁵⁷ turns: three floats lie within the error, and the right one may be the middle one.
+    #[cfg(feature = "angle")]
+    #[test]
+    fn radians_of_very_many_turns() {
+        for r in [
+            Rounding::Floor,
+            Rounding::Ceil,
+            Rounding::Truncate,
+            Rounding::NearestEven,
+        ] {
+            radians(-873_887_658_546_416_600.0, r);
         }
     }
 }
