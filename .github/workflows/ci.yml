@@ -32,7 +32,7 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
       - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
-          tool: just@1.59.0,cargo-sort@2.1.5,typos@1.52.2,cargo-nextest@0.9.151
+          tool: just@1.59.0,cargo-sort@2.1.5,cargo-deny@0.21.0,typos@1.52.2,cargo-nextest@0.9.151
       - run: just lint
 
   test:

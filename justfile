@@ -72,6 +72,7 @@ lint:
     cargo fmt --check
     cargo sort --check
     typos
+    cargo deny check
     cargo nextest run --test long_decimals
     cargo clippy --all-targets -- -D warnings
     cargo clippy --all-targets --all-features -- -D warnings

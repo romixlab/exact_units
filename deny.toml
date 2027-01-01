@@ -1,0 +1,25 @@
+# cargo-deny policy of the workspace, `cargo deny check` in `just lint`.
+
+[graph]
+all-features = true
+
+[advisories]
+# unmaintained crates count only among the workspace's own dependencies
+unmaintained = "workspace"
+
+[licenses]
+# permissive licences
+allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
+confidence-threshold = 0.9
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# shrink_wrap
+[sources.allow-org]
+github = ["romixlab"]
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+allow-wildcard-paths = true

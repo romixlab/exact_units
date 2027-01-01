@@ -74,7 +74,7 @@ page under "Where the crate falls short today", never hidden.
 
 ```sh
 just test            # cargo nextest with all features, without the wire format, without std; every example built; doctests
-just lint            # fmt, cargo sort, typos, no long decimals in docs/ and examples/, clippy and rustdoc with -D warnings
+just lint            # fmt, cargo sort, typos, cargo deny, no long decimals in docs/ and examples/, clippy and rustdoc with -D warnings
 just check           # cargo check of the feature sets firmware uses, stable only
 just fuzz-check      # the fuzz crate builds (not run), nightly; CI runs this in its own job, not in just check
 just format-size     # flash limits of printed quantities on Cortex-M (tools/format_size); just test runs it too
